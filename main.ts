@@ -22,11 +22,16 @@ import {
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// Clean the output first: a stale file from an earlier run (an old fifth
-// screenshot, a leftover game file) would otherwise ride into the dossier
-// and inflate its counts. The hand-in must be exactly this tree, every run.
-rmSync(out, { recursive: true, force: true });
+// Clean the output's CONTENTS, never the directory itself: in the grader
+// /output is the mount itself, and removing a mount point throws EBUSY
+// (v3 died here, exit 1, before writing anything). A stale file from an
+// earlier run (an old fifth screenshot, a leftover game file) would
+// otherwise ride into the dossier and inflate its counts, so every child
+// entry is removed; the hand-in must be exactly this tree, every run.
 mkdirSync(out, { recursive: true });
+for (const entry of readdirSync(out)) {
+  rmSync(join(out, entry), { recursive: true, force: true });
+}
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) {
