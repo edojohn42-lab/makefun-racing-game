@@ -1,6 +1,6 @@
 // race.js — laps, positions, timing, the 9 telegraphed events, the 7-round
-// championship, the 15 feats, and the one event→words mapper (addendum item 11:
-// every game event becomes floater text through this function, nothing silent).
+// championship, the 15 feats, and the one event→words mapper: every game
+// event becomes floater text through this function, nothing happens silently.
 import {
   CHAMPIONSHIP_ROUNDS, EVENTS, LAPS, POINTS, RIGS, RIVALS, ROUNDS,
 } from './config.js';
@@ -43,7 +43,7 @@ export function makeChampionship() {
   };
 }
 
-/** A race on round `round` (1..7). The 7th round is the SHADOW FINAL. */
+/** A race on round `round` (1..7). Round 7 is the SHADOW FINAL. */
 export function makeRace(round, champ, seed) {
   const roundDef = CHAMPIONSHIP_ROUNDS[round - 1];
   const track = buildTrack(roundDef.track);
@@ -55,7 +55,6 @@ export function makeRace(round, champ, seed) {
   // 8-car field: the player + 7 of the 8 named rivals; one sits out, rotating by round.
   const sitOut = (round - 1) % RIVALS.length;
   const rivals = makeRivals(seed, sitOut);
-  // Stagger the grid: rivals ahead of the player, P1..P7.
   rivals.forEach((r, i) => { r.driver.z = -i * 260; });
   const race = {
     round, roundDef, track, rig, stats, player, rivals, seed,
@@ -65,22 +64,18 @@ export function makeRace(round, champ, seed) {
     telegraph: null, // {event, until} — the banner with its counter
     shadowZ: null, shadowSpeed: 0, // round 7 only: the sunset wall behind the field
     fogUntil: 0, glareUntil: 0, gravelUntil: 0, windUntil: 0, windDir: 0,
-    rocks: [], goats: [], // obstacles on the road, {z, x}
+    rocks: [], goats: [], // obstacles on the road, {z, x, kind}
     champ, lastPos: 8, pos: 8, gaps: [], lapSeen: 1, goatsEventSeen: false, goatHit: false,
-    sitOutName: RIVALS[sitOut].name,
+    sitOutName: RIVALS[sitOut].name, lastFeed: -99, lastShadowWarn: -99,
     featFlags: { brakedOnComb: false, maxHeat: 0, slipstreams: 0, vents: 0, overtakesInHairpin: 0, ledEveryLap: true, passesThisLap: 0 },
-    hitStop: 0, raceLog: [],
+    hitStop: 0, raceLog: [], inputBrake: false,
   };
-  if (roundDef.shadow) {
-    race.shadowZ = -4000; // the wall starts well behind the grid
-    race.shadowSpeed = 0;
-  }
+  if (roundDef.shadow) race.shadowZ = -4000; // the wall starts well behind the grid
   return race;
 }
 
 /** Events pinned to distances along the lap, in order, with their counters. */
 export function scheduleEvents(roundDef, track) {
-  const lap = track.total;
   const pick = roundDef.shadow
     ? ['tailwind', 'gravel', 'crosswind', 'fade-warning', 'rockfall', 'glare', 'shadow']
     : ['tailwind', 'goats', 'gravel', 'crosswind', 'fade-warning', 'fog', 'rockfall', 'glare'];
@@ -97,12 +92,15 @@ export function stepRace(race, input, dt) {
   if (race.hitStop > 0) { race.hitStop -= dt; return; }
   if (race.phase === 'countdown') {
     race.countdown -= dt;
-    if (race.countdown <= 0) { race.phase = 'racing'; race.time = 0; p.lapStart = 0; race.rivals.forEach((r) => { r.driver.lapStart = 0; }); }
+    if (race.countdown <= 0) {
+      race.phase = 'racing'; race.time = 0; p.lapStart = 0;
+      race.rivals.forEach((r) => { r.driver.lapStart = 0; });
+    }
     return;
   }
   if (race.over) return;
   race.time += dt;
-  // --- events: telegraph 6 s ahead, trigger on arrival; the set repeats each lap ---
+  // Events: telegraph 6 s ahead, trigger on arrival; the set repeats each lap.
   if (p.lap !== race.lapSeen) {
     race.lapSeen = p.lap;
     race.eventIndex = 0;
@@ -123,18 +121,18 @@ export function stepRace(race, input, dt) {
     }
   }
   if (race.telegraph && race.time > race.telegraph.until) race.telegraph = null;
-  // --- shadow wall (round 7): it advances at 97% of YOUR pace — beatable by
+  // Shadow wall (round 7): it advances at 97% of YOUR pace — beatable by
   // driving, deadly if you stall. A wall faster than the player is not a race.
   if (race.shadowZ !== null) {
     race.shadowZ += Math.max(p.speed * 0.97, 1200) * dt;
     const dist = (p.z + (p.lap - 1) * race.track.total) - race.shadowZ;
-    if (dist < 400 && race.time - (race.lastShadowWarn || -99) > 4) {
+    if (dist < 400 && race.time - race.lastShadowWarn > 4) {
       race.lastShadowWarn = race.time;
       race.floaters.push(makeFloater(eventToWords('shadow', { m: Math.max(0, Math.round(dist)) }), 640, 300, '#b48cff'));
     }
     if (dist <= 0) { endRace(race, 'shadow'); return; }
   }
-  // --- player ---
+  // Player.
   const effInput = { ...input };
   if (race.windUntil > race.time) effInput.steer += race.windDir * 0.35;
   if (race.gravelUntil > race.time) effInput.steer *= 1.4; // loose surface: steering goes vague
@@ -154,7 +152,7 @@ export function stepRace(race, input, dt) {
     race.floaters.push(makeFloater(eventToWords('slipstream', { bonus: 8 }), 640, 360, '#7ae0ff'));
   } else if (!ahead) p.slipstream = false;
   // Gravity-feed floater on steep drops.
-  if (gravityFeed(race.track, p.z) > 60 && race.time - (race.lastFeed || -99) > 6) {
+  if (gravityFeed(race.track, p.z) > 60 && race.time - race.lastFeed > 6) {
     race.lastFeed = race.time;
     race.floaters.push(makeFloater(eventToWords('gravity', { pct: gravityFeed(race.track, p.z) }), 700, 330, '#ffd94a'));
   }
@@ -168,9 +166,9 @@ export function stepRace(race, input, dt) {
       o.z = -1e9; // consumed
     }
   }
-  // --- rivals ---
+  // Rivals.
   for (const r of race.rivals) stepRival(r, race.track, p, dt, race.time);
-  // --- positions, overtakes, finish ---
+  // Positions, overtakes, finish.
   const order = standings([p, ...race.rivals.map((r) => r.driver)], race.track);
   const myRow = order.find((row) => row.driver === p);
   race.pos = myRow.pos;
@@ -185,7 +183,7 @@ export function stepRace(race, input, dt) {
   if (race.pos > 1) race.featFlags.ledEveryLap = false;
   race.lastPos = race.pos;
   if (p.lap > LAPS) endRace(race, 'finish');
-  // --- particles and floaters age ---
+  // Particles and floaters age.
   spawnParticles(race, dt);
   for (const f of race.floaters) f.age += dt;
   race.floaters = race.floaters.filter((f) => f.age < f.life);
@@ -247,7 +245,6 @@ export function endRace(race, how) {
   race.pointsEarned = pts;
   race.grade = gradeFor(pos, race);
   race.champ.points.YOU += pts;
-  // Rivals take points in their finishing order, keyed by name.
   for (const row of order) {
     if (row.driver === race.player) continue;
     const rival = race.rivals.find((r) => r.driver === row.driver);
@@ -280,7 +277,7 @@ export function checkFeats(race, how) {
   if (f.slipstreams >= 5) tick('wake-rider');
   if (race.player.ventCount >= 10) tick('vent-master');
   if (f.maxHeat <= 300 && race.finalPos === 1) tick('cool-head');
-  if (how === 'shadow') { /* eaten: no survivor feat */ } else if (race.roundDef.shadow) tick('shadow-survivor');
+  if (how !== 'shadow' && race.roundDef.shadow) tick('shadow-survivor');
   if (f.ledEveryLap && race.finalPos === 1) tick('pole-to-flag');
   if (race.finalPos === 1) tick('last-to-first'); // the player always starts P8
   if (f.overtakesInHairpin >= 3) tick('hairpin-king');

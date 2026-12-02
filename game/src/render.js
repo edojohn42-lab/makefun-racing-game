@@ -1,4 +1,4 @@
-// render.js — the hand-rolled pseudo-3D road renderer and every screen.
+// render.js — the hand-rolled pseudo-3D road renderer and every race screen.
 // No engine, no library: canvas polygons, projected segment by segment.
 import { CANVAS_H, CANVAS_W, SEG_LEN } from './config.js';
 import { segmentAt } from './track.js';
@@ -61,8 +61,8 @@ function panel(ctx, x, y, w, h, fill, alpha) {
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.stroke();
 }
 
-/** Draw one gravity rig from behind, at screen (x, y) with width w. Silhouette
- *  differs per shape; brake discs glow orange when `heat` is high. */
+/** Draw one gravity rig from behind, at screen (x, y) with width w. The
+ *  silhouette differs per shape; brake discs glow orange when `heat` is high. */
 export function drawRig(ctx, x, y, w, shape, color, accent, heat, braking) {
   const h = w * 0.52;
   const glow = heat > 300 ? Math.min(1, (heat - 300) / 300) : 0;
@@ -76,10 +76,20 @@ export function drawRig(ctx, x, y, w, shape, color, accent, heat, braking) {
   ctx.strokeStyle = '#14100c';
   ctx.lineWidth = Math.max(2, w * 0.02);
   ctx.beginPath();
-  if (shape === 'luge') { ctx.moveTo(-w * 0.42, h * 0.08); ctx.lineTo(-w * 0.30, -h * 0.42); ctx.lineTo(w * 0.30, -h * 0.42); ctx.lineTo(w * 0.42, h * 0.08); }
-  else if (shape === 'dart') { ctx.moveTo(-w * 0.46, h * 0.10); ctx.lineTo(-w * 0.18, -h * 0.50); ctx.lineTo(w * 0.18, -h * 0.50); ctx.lineTo(w * 0.46, h * 0.10); }
-  else if (shape === 'anvil') { ctx.moveTo(-w * 0.48, h * 0.10); ctx.lineTo(-w * 0.44, -h * 0.30); ctx.lineTo(-w * 0.20, -h * 0.38); ctx.lineTo(w * 0.20, -h * 0.38); ctx.lineTo(w * 0.44, -h * 0.30); ctx.lineTo(w * 0.48, h * 0.10); }
-  else { ctx.moveTo(-w * 0.46, h * 0.10); ctx.lineTo(-w * 0.36, -h * 0.40); ctx.lineTo(w * 0.36, -h * 0.40); ctx.lineTo(w * 0.46, h * 0.10); }
+  if (shape === 'luge') {
+    ctx.moveTo(-w * 0.42, h * 0.08); ctx.lineTo(-w * 0.30, -h * 0.42);
+    ctx.lineTo(w * 0.30, -h * 0.42); ctx.lineTo(w * 0.42, h * 0.08);
+  } else if (shape === 'dart') {
+    ctx.moveTo(-w * 0.46, h * 0.10); ctx.lineTo(-w * 0.18, -h * 0.50);
+    ctx.lineTo(w * 0.18, -h * 0.50); ctx.lineTo(w * 0.46, h * 0.10);
+  } else if (shape === 'anvil') {
+    ctx.moveTo(-w * 0.48, h * 0.10); ctx.lineTo(-w * 0.44, -h * 0.30);
+    ctx.lineTo(-w * 0.20, -h * 0.38); ctx.lineTo(w * 0.20, -h * 0.38);
+    ctx.lineTo(w * 0.44, -h * 0.30); ctx.lineTo(w * 0.48, h * 0.10);
+  } else {
+    ctx.moveTo(-w * 0.46, h * 0.10); ctx.lineTo(-w * 0.36, -h * 0.40);
+    ctx.lineTo(w * 0.36, -h * 0.40); ctx.lineTo(w * 0.46, h * 0.10);
+  }
   ctx.closePath(); ctx.fill(); ctx.stroke();
   // cockpit / driver
   ctx.fillStyle = accent;
@@ -101,8 +111,8 @@ export function drawRig(ctx, x, y, w, shape, color, accent, heat, braking) {
   ctx.restore();
 }
 
-/** Roadside dressing: tree, rock, sign, flag, goat — drawn as flat bright shapes. */
-function drawSprite(ctx, kind, x, y, scale, color) {
+/** Roadside dressing: tree, rock, sign, flag, goat — flat bright shapes. */
+function drawSprite(ctx, kind, x, y, scale) {
   const s = scale;
   ctx.save();
   ctx.translate(x, y);
@@ -138,8 +148,9 @@ export function drawRace(ctx, race, opts) {
   const glare = race.glareUntil > race.time;
   // Sky: palette plate (dusk for LAST LIGHT / shadow final, luminous never black).
   const sky = ctx.createLinearGradient(0, 0, 0, H * 0.55);
-  if (def.dusk || race.roundDef.shadow) { sky.addColorStop(0, '#3a2a5e'); sky.addColorStop(0.6, '#ff9e5e'); sky.addColorStop(1, '#ffd9a0'); }
-  else { sky.addColorStop(0, def.sky[0]); sky.addColorStop(1, def.sky[1]); }
+  if (def.dusk || race.roundDef.shadow) {
+    sky.addColorStop(0, '#3a2a5e'); sky.addColorStop(0.6, '#ff9e5e'); sky.addColorStop(1, '#ffd9a0');
+  } else { sky.addColorStop(0, def.sky[0]); sky.addColorStop(1, def.sky[1]); }
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H * 0.62);
   // Sun (low-sun glare event whites it out).
   const sunX = W * 0.78, sunY = H * 0.16;
@@ -158,18 +169,16 @@ export function drawRace(ctx, race, opts) {
   // The grid sits before the start line (negative z): normalise into loop coordinates.
   const pz = ((p.z % track.total) + track.total) % track.total;
   const baseSeg = segmentAt(track, pz);
-  const basePct = (pz % 200) / 200;
-  const playerSeg = baseSeg;
-  const camY = playerSeg.y + 1050;
+  const basePct = (pz % SEG_LEN) / SEG_LEN;
+  const camY = baseSeg.y + 1050;
   let x = 0, dx = -(baseSeg.curve * basePct);
   const segs = [];
   for (let n = 0; n < DRAW_DIST; n += 1) {
     const seg = track.segments[(baseSeg.index + n) % track.count];
     seg.looped = seg.index < baseSeg.index;
     seg.fog = fog;
-    seg.clip = 0;
-    const p1 = { world: { x: 0, y: seg.y, z: seg.index * 200 }, camera: {}, screen: {} };
-    const p2 = { world: { x: 0, y: track.segments[(seg.index + 1) % track.count].y, z: (seg.index + 1) * 200 }, camera: {}, screen: {} };
+    const p1 = { world: { x: 0, y: seg.y, z: seg.index * SEG_LEN }, camera: {}, screen: {} };
+    const p2 = { world: { x: 0, y: track.segments[(seg.index + 1) % track.count].y, z: (seg.index + 1) * SEG_LEN }, camera: {}, screen: {} };
     const camZ = pz - (seg.looped ? track.total : 0);
     project(p1, p.x * ROAD_W - x, camY, camZ, W, H);
     project(p2, p.x * ROAD_W - x - dx, camY, camZ, W, H);
@@ -181,16 +190,14 @@ export function drawRace(ctx, race, opts) {
   // Draw far to near.
   for (let i = segs.length - 1; i >= 0; i -= 1) {
     const seg = segs[i];
-    const grass = (Math.floor(seg.index / 3) % 2 === 0) ? def.ground : def.hill;
-    const road = (Math.floor(seg.index / 3) % 2 === 0) ? '#4a4a52' : '#43434b';
-    const edge = (Math.floor(seg.index / 3) % 2 === 0) ? '#e8e8e8' : '#ff5a2e';
+    const band = Math.floor(seg.index / 3) % 2 === 0;
+    const grass = band ? def.ground : def.hill;
+    const road = band ? '#4a4a52' : '#43434b';
+    const edge = band ? '#e8e8e8' : '#ff5a2e';
     const p1 = seg.p1, p2 = seg.p2;
-    // grass strip
     poly(ctx, 0, p1.screen.y, W, p1.screen.y, W, p2.screen.y, 0, p2.screen.y, grass);
-    // road
     poly(ctx, p1.screen.x - p1.screen.w, p1.screen.y, p1.screen.x + p1.screen.w, p1.screen.y,
       p2.screen.x + p2.screen.w, p2.screen.y, p2.screen.x - p2.screen.w, p2.screen.y, road);
-    // edges + centre line
     const e1 = Math.max(2, p1.screen.w * 0.03), e2 = Math.max(2, p2.screen.w * 0.03);
     poly(ctx, p1.screen.x - p1.screen.w, p1.screen.y, p1.screen.x - p1.screen.w + e1, p1.screen.y,
       p2.screen.x - p2.screen.w + e2, p2.screen.y, p2.screen.x - p2.screen.w, p2.screen.y, edge);
@@ -201,7 +208,7 @@ export function drawRace(ctx, race, opts) {
       poly(ctx, p1.screen.x - c, p1.screen.y, p1.screen.x + c, p1.screen.y,
         p2.screen.x + c, p2.screen.y, p2.screen.x - c, p2.screen.y, '#ffd94a');
     }
-    // start/finish chequered line
+    // Chequered start/finish line.
     if (seg.index === 0) {
       for (let c = -8; c < 8; c += 1) {
         const cw = p1.screen.w / 8;
@@ -209,7 +216,7 @@ export function drawRace(ctx, race, opts) {
         ctx.fillRect(p1.screen.x + c * cw, p1.screen.y - 4, cw, 8);
       }
     }
-    // corner name painted on the road at the signature corner (small, stroked)
+    // Corner name painted on the road at the signature corner.
     if (seg.corner) {
       ctx.save();
       ctx.font = `900 ${Math.max(12, p1.screen.w * 0.045)}px "Arial Black", Arial`;
@@ -220,17 +227,17 @@ export function drawRace(ctx, race, opts) {
       ctx.fillText(seg.corner, p1.screen.x, p1.screen.y - 8);
       ctx.restore();
     }
-    // roadside sprites (max 3 world labels rule lives in HUD; sprites are scenery)
+    // Roadside sprites.
     for (const sp of seg.sprites) {
       const scale = p1.screen.scale * 900;
       if (scale < 0.15) continue;
-      const sx = p1.screen.x + p1.screen.scale * sp.off * ROAD_W * W / 2 * (sp.side);
+      const sx = p1.screen.x + p1.screen.scale * sp.off * ROAD_W * W / 2 * sp.side;
       drawSprite(ctx, sp.kind, sx, p1.screen.y, Math.max(0.2, scale * 0.9));
     }
-    // obstacles (goats / rocks) on the road
+    // Obstacles (goats / rocks) on the road.
     for (const o of [...race.goats, ...race.rocks]) {
-      const dz = o.z - (seg.index * 200);
-      if (dz >= 0 && dz < 200) {
+      const dz = o.z - (seg.index * SEG_LEN);
+      if (dz >= 0 && dz < SEG_LEN) {
         const sx = p1.screen.x + p1.screen.scale * o.x * ROAD_W * W / 2;
         drawSprite(ctx, o.kind, sx, p1.screen.y, Math.max(0.25, p1.screen.scale * 900));
       }
@@ -250,7 +257,7 @@ export function drawRace(ctx, race, opts) {
     const w = Math.min(420, Math.max(28, seg.p1.screen.w * 0.28));
     const sy = seg.p1.screen.y;
     drawRig(ctx, sx, sy - w * 0.08, w, r.rig.shape, r.color, '#ffffff', r.driver.heat, false);
-    // Label budget: only the nearest rival ahead gets a name + trait (addendum item 5).
+    // Label budget: only the nearest rival ahead gets a name + trait.
     if (!labelled && dz > 0 && w > 150) {
       labelled = true;
       text(ctx, r.name, sx, sy - w * 0.52, 15, '#ffffff', 'center');
@@ -258,7 +265,6 @@ export function drawRace(ctx, race, opts) {
     }
   }
   // ---- shadow wall (round 7): a luminous dusk-blue wall sweeping behind ----
-  // It darkens only the bottom of the frame and never hides the road.
   if (race.shadowZ !== null) {
     const dist = (p.z + (p.lap - 1) * track.total) - race.shadowZ;
     const closeness = Math.max(0, Math.min(1, 1 - dist / 1200));
@@ -268,7 +274,6 @@ export function drawRace(ctx, race, opts) {
       grad.addColorStop(0, 'rgba(48,32,96,0)');
       grad.addColorStop(1, `rgba(48,32,96,${0.10 + closeness * 0.30})`);
       ctx.fillStyle = grad; ctx.fillRect(0, wallY, W, H - wallY);
-      // The wall's edge: a glowing violet line across the frame, text above it.
       ctx.strokeStyle = `rgba(180,140,255,${0.5 + closeness * 0.5})`;
       ctx.lineWidth = 4;
       ctx.beginPath(); ctx.moveTo(0, wallY); ctx.lineTo(W, wallY); ctx.stroke();
@@ -281,17 +286,21 @@ export function drawRace(ctx, race, opts) {
     grad.addColorStop(0, 'rgba(255,240,180,0.20)'); grad.addColorStop(1, 'rgba(255,240,180,0)');
     ctx.fillStyle = grad; ctx.fillRect(0, H * 0.4, W, H * 0.6);
   }
-  // ---- fog wash ----
+  // ---- fog / glare washes ----
   if (fog) { ctx.fillStyle = 'rgba(220,228,220,0.45)'; ctx.fillRect(0, 0, W, H); }
   if (glare) { ctx.fillStyle = 'rgba(255,250,220,0.25)'; ctx.fillRect(0, 0, W, H * 0.6); }
   // ---- player rig, big and centre-bottom ----
-  const heatGlow = p.heat > 300;
   drawRig(ctx, W / 2, H * 0.86, 300, race.rig.shape, race.rig.color, race.rig.accent, p.heat, race.inputBrake);
   // ---- particles ----
   for (const pt of race.particles) {
-    if (pt.kind === 'smoke') { ctx.fillStyle = `rgba(230,230,230,${0.55 * (1 - pt.age / pt.life)})`; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size * (1 + pt.age), 0, Math.PI * 2); ctx.fill(); }
-    else if (pt.kind === 'spark') { ctx.fillStyle = '#ffb02e'; ctx.fillRect(pt.x, pt.y, pt.size, pt.size); }
-    else { ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = pt.size; ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(pt.x, pt.y + 26); ctx.stroke(); }
+    if (pt.kind === 'smoke') {
+      ctx.fillStyle = `rgba(230,230,230,${0.55 * (1 - pt.age / pt.life)})`;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size * (1 + pt.age), 0, Math.PI * 2); ctx.fill();
+    } else if (pt.kind === 'spark') { ctx.fillStyle = '#ffb02e'; ctx.fillRect(pt.x, pt.y, pt.size, pt.size); }
+    else {
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = pt.size;
+      ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(pt.x, pt.y + 26); ctx.stroke();
+    }
   }
   // ---- floaters (max 3 visible, the freshest) ----
   const fresh = race.floaters.filter((f) => f.age < f.life).slice(-3);

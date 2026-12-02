@@ -7,7 +7,7 @@ import { curveAhead, segmentAt } from './track.js';
 /** Rig stats turned into numbers: top speed, brake power, cooling, grip. */
 export function rigStats(rig, refits) {
   const owned = new Set(refits || []);
-  const mass = rig.mass + (owned.has('ballast-shift') ? 0 : 0) - (owned.has('lighter-frame') ? 1 : 0);
+  const mass = rig.mass - (owned.has('lighter-frame') ? 1 : 0);
   return {
     topSpeed: PHYSICS.maxSpeedBase + (5 - mass) * PHYSICS.speedPerMass,
     brakePower: PHYSICS.brakeBase + rig.brake * PHYSICS.brakePerStat
@@ -22,20 +22,21 @@ export function rigStats(rig, refits) {
   };
 }
 
-/** A fresh driver body: player or rival. z is metres along the lap, x is lateral
- *  road position (-1..1 is on the road). */
+/** A fresh driver body, player or rival. z is metres along the lap,
+ *  x is lateral road position (-1..1 is on the road). */
 export function makeDriver() {
   return {
     z: 0, x: 0, speed: 0, heat: 40, lap: 1, finished: false, finishTime: 0,
     offroad: false, scraping: false, drifting: false, slipstream: false,
     venting: false, laps: [], lapStart: 0, bestLap: 0, lastLap: 0,
     wakeCount: 0, ventCount: 0, barrierTouches: 0, brakedThisLap: false,
-    overtakes: 0, passesThisLap: 0, parachuteUsed: false,
+    overtakes: 0, passesThisLap: 0, parachuteUsed: false, fadeWarned: false,
+    scrapeCounted: false,
   };
 }
 
-/** One fixed step of the gravity model. `input` = {steer:-1..1, brake, vent, parachute}.
- *  Returns a list of event words (see race.js's eventToWords) for what happened. */
+/** One fixed step of the gravity model. `input` = {steer:-1..1, brake, vent,
+ *  parachute}. Returns the event words for what happened this step. */
 export function stepDriver(d, track, stats, input, dt, time) {
   const words = [];
   const seg = segmentAt(track, d.z);
@@ -44,11 +45,14 @@ export function stepDriver(d, track, stats, input, dt, time) {
   d.speed += downhill * PHYSICS.gravity * dt;
   // Drag always bleeds speed; flat road is a slow death.
   d.speed -= d.speed * PHYSICS.drag * dt;
-  // Vent: scrub a little speed, dump a lot of heat. The two-use resource.
+  // Vent: scrub a little speed, dump a lot of heat — the two-use resource.
   if (input.vent && d.heat > 60) {
     d.heat -= stats.ventCool * dt;
     d.speed -= PHYSICS.ventScrub * dt;
-    if (!d.venting) { d.venting = true; d.ventCount += 1; words.push('VENT −' + Math.round(stats.ventCool * dt * 60) + '°'); }
+    if (!d.venting) {
+      d.venting = true; d.ventCount += 1;
+      words.push('VENT −' + Math.round(stats.ventCool * dt * 60) + '°');
+    }
   } else d.venting = false;
   // Braking: strong when cool, fading when red.
   const faded = d.heat > stats.fadeHeat;
@@ -60,7 +64,7 @@ export function stepDriver(d, track, stats, input, dt, time) {
     if (d.heat > PHYSICS.maxHeat) d.heat = PHYSICS.maxHeat;
     if (faded && !d.fadeWarned) { d.fadeWarned = true; words.push('BRAKES FADING — VENT [Q]'); }
   } else if (d.heat > stats.fadeHeat + 100) d.fadeWarned = false;
-  // Cooling: always on, faster with speed (airflow) and when venting.
+  // Cooling: always on, faster with speed (airflow).
   d.heat -= (stats.cooling + d.speed * 0.006) * dt;
   if (d.heat < 30) d.heat = 30;
   // Parachute: one emergency stop per race.
@@ -110,13 +114,13 @@ export function stepDriver(d, track, stats, input, dt, time) {
 /** km/h for the HUD. */
 export function kmh(speed) { return Math.round(speed * 0.04); }
 
-/** Gravity feed right now, as a percent of the rig's top speed being fed by slope. */
+/** Gravity feed right now, as a percent of the slope's steepest fall. */
 export function gravityFeed(track, z) {
   const seg = segmentAt(track, z);
   return Math.max(0, Math.round((-seg.grade / 0.35) * 100));
 }
 
-/** The speed a driver should aim for before the corner ahead (brake-early logic). */
+/** The speed a driver should aim for before the corner ahead. */
 export function cornerSpeed(track, z, stats) {
   const ahead = curveAhead(track, z, 500);
   const sharp = Math.abs(ahead);

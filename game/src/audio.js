@@ -1,7 +1,7 @@
-// audio.js — WebAudio synth only, no audio files: wind by speed, brake squeal
-// by heat, disc tick as they cool, a low drone in the shadow final.
+// audio.js — WebAudio synth only, no audio files: wind by speed, brake
+// squeal by heat, a low drone in the shadow final.
 export function createAudio() {
-  let ctx = null, wind = null, windGain = null, squeal = null, squealGain = null, drone = null;
+  let ctx = null, windGain = null, squeal = null, squealGain = null, drone = null, droneGain = null;
   let muted = false;
 
   function ensure() {
@@ -22,7 +22,6 @@ export function createAudio() {
       windGain = ctx.createGain(); windGain.gain.value = 0;
       src.connect(filter); filter.connect(windGain); windGain.connect(ctx.destination);
       src.start();
-      wind = src;
       // Brake squeal: a high sine whose gain follows heat while braking.
       squeal = ctx.createOscillator();
       squeal.type = 'sine'; squeal.frequency.value = 2350;
@@ -32,10 +31,9 @@ export function createAudio() {
       // Shadow-final drone.
       drone = ctx.createOscillator();
       drone.type = 'triangle'; drone.frequency.value = 55;
-      const droneGain = ctx.createGain(); droneGain.gain.value = 0;
+      droneGain = ctx.createGain(); droneGain.gain.value = 0;
       drone.connect(droneGain); droneGain.connect(ctx.destination);
       drone.start();
-      drone.gainNode = droneGain;
     } catch { return false; }
     return true;
   }
@@ -59,7 +57,7 @@ export function createAudio() {
       windGain.gain.setTargetAtTime(Math.min(0.22, speed * 0.00004), t, 0.1);
       squealGain.gain.setTargetAtTime(braking && heat > 250 ? Math.min(0.08, (heat - 250) / 6000) : 0, t, 0.05);
       squeal.frequency.setTargetAtTime(2100 + heat, t, 0.1);
-      if (drone) drone.gainNode.gain.setTargetAtTime(shadow ? 0.06 : 0, t, 0.5);
+      if (droneGain) droneGain.gain.setTargetAtTime(shadow ? 0.06 : 0, t, 0.5);
     },
     countBeep() { beep(660, 0.12, 0.12); },
     goBeep() { beep(990, 0.3, 0.15); },

@@ -42,8 +42,6 @@ export function createInput(canvas) {
         parachute: keys.has('e'),
       };
     },
-    /** Synthetic input for the autoplay playtest hook (same shape as drive()). */
-    driveSynthetic(input) { return input; },
     takeActions() { const a = actions; actions = 0; return a; },
     takeClick() { const c = mouse.clicked; mouse.clicked = false; return c ? { x: mouse.x, y: mouse.y } : null; },
     mousePos() { return { x: mouse.x, y: mouse.y }; },

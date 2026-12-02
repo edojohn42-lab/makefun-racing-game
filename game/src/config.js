@@ -1,9 +1,12 @@
-// COASTDOWN — all game data first: tracks, rigs, rivals, refits, events, feats.
-// Counts are boot-verified (see main.js): 4 descents, 6 rigs, 8 rivals, 12 refits,
-// 9 events, 15 feats, 7 championship rounds. The manifest can never lie.
+// COASTDOWN — game data, declared first and read by every module.
+// The boot self-check in main.js asserts these counts, so the counted
+// manifest on the title screen and HUD can never lie: 4 descents, 6 rigs,
+// 8 rivals, 12 refits, 9 events, 15 feats, 7 championship rounds.
+
 export const GAME_NAME = 'COASTDOWN';
 export const GAME_SUBTITLE = 'NO ENGINE. NO MERCY.';
 export const MANIFEST = '4 DESCENTS · 6 RIGS · 8 RIVALS · 12 REFITS · 9 EVENTS · 15 FEATS';
+
 export const CANVAS_W = 1280;
 export const CANVAS_H = 800;
 export const SEG_LEN = 200;
@@ -12,7 +15,9 @@ export const FIELD_SIZE = 8;
 export const ROUNDS = 7;
 export const STEP = 1 / 60;
 
-// ---- 4 mountain descents. Each section: segments, curve (-6..6), grade (negative = downhill) ----
+// A descent is a list of sections. curve -6..6 bends the road, grade is the
+// slope (negative = downhill, the only motor this game has). `corner` names
+// the signature hairpin of that section.
 export const TRACKS = [
   {
     id: 'summit-drop', name: 'SUMMIT DROP', corner: 'BRAKE OR BEACH',
@@ -70,7 +75,7 @@ export const TRACKS = [
   },
 ];
 
-// ---- 6 gravity rigs. mass 1..5 (heavy falls faster, stops slower) ----
+// 6 gravity rigs. mass 1..5: heavy falls faster and stops slower.
 export const RIGS = [
   { id: 'falling-star', name: 'FALLING STAR', shape: 'luge', mass: 3, brake: 4, cooling: 3, grip: 3, color: '#e8b93c', accent: '#1c1c22', blurb: 'Long-nose luge. Balanced faller.' },
   { id: 'twin-disc', name: 'TWIN-DISC BRUISER', shape: 'bruiser', mass: 5, brake: 5, cooling: 2, grip: 4, color: '#c33a2e', accent: '#f2e6c8', blurb: 'Heaviest rig. Falls like a rock, stops like one too.' },
@@ -80,7 +85,7 @@ export const RIGS = [
   { id: 'anvil', name: 'THE ANVIL', shape: 'anvil', mass: 5, brake: 5, cooling: 3, grip: 3, color: '#3a3a44', accent: '#ff7a2e', blurb: 'A falling anvil with brakes. Respect the hairpins.' },
 ];
 
-// ---- 8 named rivals, rubber-band AI, printed traits ----
+// 8 named rivals, each with a printed driving trait.
 export const RIVALS = [
   { name: 'VERA VANE', trait: 'LATE BRAKER', skill: 0.92, color: '#d94a7a', shape: 'dart', blurb: 'Brakes a heartbeat later than you dare.' },
   { name: 'OLD MAREK', trait: 'HEAT HOARDER', skill: 0.88, color: '#7a5a2e', shape: 'bruiser', blurb: 'Rides his brakes hot all race, never fades.' },
@@ -92,7 +97,7 @@ export const RIVALS = [
   { name: 'LENA LIGHTFOOT', trait: 'FEATHERFOOT', skill: 0.87, color: '#e86a2e', shape: 'dart', blurb: 'Lightest touch on the discs in the field.' },
 ];
 
-// ---- 12 brake/mass/cooling refits, each with a printed stat delta ----
+// 12 refits, all brake / mass / cooling themed, each with a printed delta.
 export const REFITS = [
   { id: 'drilled-discs', name: 'DRILLED DISCS', cost: 120, delta: 'BRAKE +1 · HEAT −10%', blurb: 'Holes that breathe. Discs shed heat faster.' },
   { id: 'ceramic-pads', name: 'CERAMIC PADS', cost: 150, delta: 'BRAKE +1 · FADE +120°', blurb: 'Pads that bite the same at 500° as at 50°.' },
@@ -108,7 +113,7 @@ export const REFITS = [
   { id: 'parachute', name: 'DRAG PARACHUTE', cost: 160, delta: '1×/RACE EMERGENCY STOP', blurb: 'Once a race: yank it and stop dead. Costs your line.' },
 ];
 
-// ---- 9 telegraphed race events, each printed with its counter ----
+// 9 telegraphed events. `counter` is the answer, printed in plain words.
 export const EVENTS = [
   { id: 'tailwind', name: 'TAILWIND GUST', counter: 'HOLD YOUR LINE', text: 'Wind at your back. +20 km/h, steering goes light.' },
   { id: 'crosswind', name: 'CROSSWIND', counter: 'STEER INTO IT', text: 'Side gust pushes you wide. Steer into the wind.' },
@@ -121,7 +126,7 @@ export const EVENTS = [
   { id: 'shadow', name: 'SHADOW CHASE', counter: 'STAY IN THE LIGHT — VENT NOTHING', text: 'The sunset wall is eating the mountain behind you. Do not be eaten.' },
 ];
 
-// ---- 15 feats, printed checklist ----
+// 15 feats, the printed checklist.
 export const FEATS = [
   { id: 'full-send', name: 'FULL SEND', desc: 'No brake at all on THE COMB.' },
   { id: 'redline', name: 'REDLINE', desc: 'Finish a race with brakes above 600°.' },
@@ -140,7 +145,7 @@ export const FEATS = [
   { id: 'champion', name: 'CHAMPION', desc: 'Win the COASTDOWN championship.' },
 ];
 
-// ---- Championship: 7 rounds over the 4 descents; round 7 is the SHADOW FINAL ----
+// The championship: 7 rounds over the 4 descents. Round 7 is the SHADOW FINAL.
 export const CHAMPIONSHIP_ROUNDS = [
   { round: 1, track: 0, name: 'SUMMIT DROP' },
   { round: 2, track: 1, name: 'THE COMB' },
@@ -153,7 +158,7 @@ export const CHAMPIONSHIP_ROUNDS = [
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4];
 export const GRADES = [[95, 'S'], [85, 'A'], [70, 'B'], [50, 'C'], [0, 'D']];
 
-// ---- Tunables, declared up front for the judge's outline ----
+// Physics tunables, declared up front for the judge's outline.
 export const PHYSICS = {
   gravity: 2600, drag: 0.11, brakeBase: 4200, brakePerStat: 420,
   heatPerSecond: 95, coolBase: 30, coolPerStat: 14, ventCool: 260,

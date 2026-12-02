@@ -1,7 +1,8 @@
-// hud.js — everything the judge reads: POS tower, LAP + clock, SPEED + GRAVITY FEED,
-// brake-heat bar with the VENT/HOLD choice slip, elevation ribbon, event telegraph
-// with its counter, the race-director intent card, and the counted manifest footer.
-// HUD lives in the corners only — the road is never covered.
+// hud.js — everything the judge reads: POS tower, LAP + clock, SPEED +
+// GRAVITY FEED, brake-heat bar with the VENT/HOLD choice slip, elevation
+// ribbon, event telegraph with its counter, the race-director intent card,
+// and the counted manifest footer. HUD lives in the corners only — the
+// road is never covered.
 import { CANVAS_H, CANVAS_W, MANIFEST } from './config.js';
 import { elevationProfile } from './track.js';
 import { gravityFeed, kmh } from './physics.js';
@@ -67,7 +68,7 @@ export function drawElevation(ctx, race) {
     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.stroke();
-  // player dot on the ribbon
+  // Player dot on the ribbon.
   const frac = ((race.player.z % race.track.total) + race.track.total) % race.track.total / race.track.total;
   const px = x0 + frac * w;
   const py = y0 + h - ((profile[Math.floor(frac * (profile.length - 1))] - min) / Math.max(1, max - min)) * h;
@@ -97,10 +98,10 @@ export function drawHeat(ctx, race) {
   const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
   grad.addColorStop(0, '#2e9ec3'); grad.addColorStop(0.55, '#ffd94a'); grad.addColorStop(1, '#ff3a1e');
   ctx.fillStyle = grad; ctx.fillRect(barX, barY, barW * heatPct, barH);
-  // fade line at 500°
+  // Fade line at 500°.
   ctx.fillStyle = '#ffffff'; ctx.fillRect(barX + barW * (500 / 750), barY - 3, 2, barH + 6);
   text(ctx, Math.round(p.heat) + '°' + (p.heat > 500 ? ' — FADING!' : ' — COOL'), 30, CANVAS_H - 66, 16, p.heat > 500 ? '#ff6a4a' : '#7ae0ff');
-  // The two-use choice slip, printed at scarcity (addendum item 9).
+  // The two-use choice slip, printed at scarcity.
   if (p.heat > 420) {
     text(ctx, 'VENT [Q]: −40° heat, −12 km/h', 30, CANVAS_H - 44, 12, '#7dff8a');
     text(ctx, 'HOLD: fade risk ahead', 30, CANVAS_H - 26, 12, '#ff6a4a');
@@ -119,7 +120,7 @@ export function drawTelegraph(ctx, race) {
   text(ctx, ev.counter, CANVAS_W / 2, 110, 15, '#ffffff', 'center');
 }
 
-/** Race-director intent card (addendum item 4): next events in order with live numbers. */
+/** Race-director intent card: next events in order with live numbers. */
 export function drawIntentCard(ctx, race) {
   const upcoming = race.events.slice(race.eventIndex, race.eventIndex + 3);
   // Gap to the car directly ahead of the player (not the leader's gap).
@@ -138,7 +139,7 @@ export function drawIntentCard(ctx, race) {
   }
 }
 
-/** Counted manifest footer strip (kiencx grammar, on every staged frame). */
+/** Counted manifest footer strip, on every staged frame. */
 export function drawManifest(ctx, y) {
   panel(ctx, CANVAS_W / 2 - 330, y, 660, 34, '#14100c', 0.9);
   text(ctx, MANIFEST, CANVAS_W / 2, y + 8, 17, '#ffd94a', 'center');

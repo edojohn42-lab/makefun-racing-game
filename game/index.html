@@ -7,12 +7,12 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #14100c; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  /* Read aloud, never shown: the status line screen readers announce. */
+  /* The status line is read aloud by screen readers and never shown. */
   #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>
 </head>
 <body>
-<canvas id="game" width="1280" height="800" aria-label="COASTDOWN: a gravity racer. No engine — slope feeds your speed, brakes are your weapon. Steer with arrow keys, brake with down or space, vent with Q."></canvas>
+<canvas id="game" width="1280" height="800" aria-label="COASTDOWN, a gravity racing game. No engine: the slope feeds your speed and the brakes are your weapon. Arrow keys steer, down or space brakes, Q vents the brakes."></canvas>
 <p id="status" role="status" aria-live="polite"></p>
 <script type="module" src="./src/main.js"></script>
 </body>

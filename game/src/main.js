@@ -1,6 +1,6 @@
-// main.js — boot + the one loop. COASTDOWN boots with a self-check: every count
-// the title and HUD promise (4 descents, 6 rigs, 8 rivals, 12 refits, 9 events,
-// 15 feats, 7 rounds) is asserted here, so the manifest can never lie.
+// main.js — boot + the one loop. COASTDOWN boots with a self-check: every
+// count the title and HUD promise (4 descents, 6 rigs, 8 rivals, 12 refits,
+// 9 events, 15 feats, 7 rounds) is asserted here, so the manifest can never lie.
 // ?seed=N fixes the rival draw. ?shot=cover|start|shadow|finish stages that scene
 // instead of running the loop, paints it twice and sets window.__shotReady.
 // ?autoplay=1 plays a full race with the autopilot through the real input path
@@ -31,7 +31,7 @@ const status = document.getElementById('status');
 const ctx = canvas.getContext('2d');
 const audio = createAudio();
 
-// ---- boot self-check (addendum item 7) ----
+// ---- boot self-check ----
 export function selfCheck() {
   const failures = [];
   const check = (name, got, want) => { if (got !== want) failures.push(name + ': ' + got + ' (want ' + want + ')'); };

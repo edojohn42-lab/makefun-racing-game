@@ -37,8 +37,8 @@ function play(race, seconds, stopWhen) {
   return race;
 }
 
-/** Put the player at a set position by nudging rival progress (real state, not paint):
- *  exactly wantPos-1 rivals ahead of the player, the rest behind, spaced out. */
+/** Put the player at a set position by nudging rival progress (real state, not
+ *  paint): exactly wantPos-1 rivals ahead of the player, the rest behind. */
 function setPlayerPos(race, wantPos) {
   const drivers = [race.player, ...race.rivals.map((r) => r.driver)];
   const prog = (d) => (d.lap - 1) * race.track.total + d.z;
@@ -63,7 +63,11 @@ export function stageShot(name) {
     const race = makeRace(1, champ, SHOT_SEED);
     race.countdown = 0; // lights green, "GO!" panel showing
     race.player.speed = 700;
-    race.rivals.forEach((r, i) => { r.driver.z = race.player.z + 1200 + i * 180; r.driver.x = (i % 2 === 0 ? -0.5 : 0.5); r.driver.speed = 650; });
+    race.rivals.forEach((r, i) => {
+      r.driver.z = race.player.z + 1200 + i * 180;
+      r.driver.x = (i % 2 === 0 ? -0.5 : 0.5);
+      r.driver.speed = 650;
+    });
     race.gaps = standings([race.player, ...race.rivals.map((r) => r.driver)], race.track);
     return { screen: SCREEN_RACE, race, banner: 'NO ENGINES. GRAVITY ONLY.' };
   }
@@ -105,7 +109,9 @@ export function stageShot(name) {
   race.player.speed = 4075; // 163 km/h at the rig's limit
   race.inputBrake = true;
   // The hairpin fight, frozen mid-action: smoke, sparks, three rigs wide.
-  race.rivals.forEach((r, i) => { if (i < 2) { r.driver.x = i === 0 ? -0.55 : 0.6; r.driver.heat = 500 + i * 60; } });
+  race.rivals.forEach((r, i) => {
+    if (i < 2) { r.driver.x = i === 0 ? -0.55 : 0.6; r.driver.heat = 500 + i * 60; }
+  });
   race.floaters.push(makeFloater('P3 → P2!', 640, 300, '#7dff8a'));
   race.floaters.push(makeFloater('GRAVITY FEED +14%', 760, 340, '#ffd94a'));
   race.floaters.push(makeFloater('WAKE +8 KM/H', 520, 380, '#7ae0ff'));
