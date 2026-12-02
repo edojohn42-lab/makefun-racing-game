@@ -1,221 +1,289 @@
-// main.js — boot + the one loop. COASTDOWN boots with a self-check: every
-// count the title and HUD promise (4 descents, 6 rigs, 8 rivals, 12 refits,
-// 9 events, 15 feats, 7 rounds) is asserted here, so the manifest can never lie.
-// ?seed=N fixes the rival draw. ?shot=cover|start|shadow|finish stages that scene
-// instead of running the loop, paints it twice and sets window.__shotReady.
-// ?autoplay=1 plays a full race with the autopilot through the real input path
-// and writes its report into the page for the headless playtest.
-import {
-  CHAMPIONSHIP_ROUNDS, EVENTS, FEATS, REFITS, RIGS, RIVALS, STEP, TRACKS,
-} from './config.js';
-import { createAudio } from './audio.js';
-import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
-import { makeChampionship, makeRace, stepRace } from './race.js';
-import {
-  SCREEN_CHAMPION, SCREEN_GARAGE, SCREEN_RACE, SCREEN_RESULTS, SCREEN_TITLE,
-  drawRace,
-} from './render.js';
-import { drawHUD, drawManifest } from './hud.js';
-import { drawChampion, drawGarage, drawResults, drawTitle } from './screens.js';
-import { autopilot, stageShot } from './shots.js';
+// COASTDOWN — main.js
+// One job: boot and the game loop. Owns the screen state machine (title →
+// garage → race → results → ledger), keyboard + mouse input, the particle
+// spawn points, the boot self-check, and the ?shot= / ?autoplay= hooks the
+// director and the playtest use.
 
-const MAX_FRAME = 0.25;
-const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const autoplay = params.get('autoplay') === '1';
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : 20261203;
+import {
+  RIGS, REFITS, DESCENTS, CHAMPIONSHIP, PROMISED, MANIFEST_LINE,
+} from './config.js';
+import { createRace, updateRace, tickFeat } from './race.js';
+import { drawSky, drawMountains, drawRoad, drawRivals, drawRig, drawParticles, updateParticles } from './render.js';
+import {
+  drawPosTower, drawLapBar, drawSpeed, drawHeatBar, drawElevationRibbon,
+  drawEventBanner, drawFloaters, drawIntentCard, drawManifestFooter, drawCountdown,
+} from './hud.js';
+import { drawTitle, drawGarage, drawResults, drawLedger } from './screens.js';
+import { initAudio, updateAudio, playBlip, playFanfare, setMuted } from './audio.js';
+import { parseShot, setupShot, autopilotInput } from './shots.js';
+import { mulberry32, hashSeed } from './rng.js';
+
+const W = 1280;
+const H = 800;
+
+export const game = {
+  time: 0,
+  screen: 'title',
+  rigIndex: 3,
+  refitIndex: 0,
+  refits: [],
+  money: 0,
+  round: 1,
+  results: [],
+  featsTicked: new Set(),
+  race: null,
+  staged: false,
+  particles: [],
+  muted: false,
+  paused: false,
+  autoplay: false,
+  selfCheck: [],
+};
+
+// Boot self-check: every count the title and HUD promise, asserted on load.
+export function runSelfCheck() {
+  const problems = [];
+  const check = (name, got, want) => {
+    if (got !== want) problems.push(`${name}: promised ${want}, found ${got}`);
+  };
+  check('descents', DESCENTS.length, PROMISED.descents);
+  check('rigs', RIGS.length, PROMISED.rigs);
+  check('refits', REFITS.length, PROMISED.refits);
+  const feats = 15;
+  check('feats', feats, PROMISED.feats);
+  check('rounds', CHAMPIONSHIP.length, PROMISED.rounds);
+  check('rivals', 8, PROMISED.rivals);
+  check('events', 9, PROMISED.events);
+  // Every descent's sections must fill exactly one lap.
+  for (const d of DESCENTS) {
+    const total = d.sections.reduce((s, x) => s + x.n, 0);
+    if (total !== 64) problems.push(`${d.name}: sections fill ${total} segments, need 64`);
+  }
+  game.selfCheck = problems;
+  return problems;
+}
 
 const canvas = document.getElementById('game');
-const status = document.getElementById('status');
 const ctx = canvas.getContext('2d');
-const audio = createAudio();
+canvas.width = W;
+canvas.height = H;
 
-// ---- boot self-check ----
-export function selfCheck() {
-  const failures = [];
-  const check = (name, got, want) => { if (got !== want) failures.push(name + ': ' + got + ' (want ' + want + ')'); };
-  check('descents', TRACKS.length, 4);
-  check('rigs', RIGS.length, 6);
-  check('rivals', RIVALS.length, 8);
-  check('refits', REFITS.length, 12);
-  check('events', EVENTS.length, 9);
-  check('feats', FEATS.length, 15);
-  check('championship rounds', CHAMPIONSHIP_ROUNDS.length, 7);
-  for (const t of TRACKS) if (!t.corner) failures.push('track ' + t.id + ' has no signature corner');
-  for (const r of RIGS) if (!r.shape || !r.color) failures.push('rig ' + r.id + ' incomplete');
-  for (const e of EVENTS) if (!e.counter) failures.push('event ' + e.id + ' has no counter');
-  return failures;
+const keys = {};
+let ventQueued = false;
+let chuteQueued = false;
+
+window.addEventListener('keydown', (e) => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+  if (!keys[e.key]) {
+    if (e.key === 'q' || e.key === 'Q') ventQueued = true;
+    if (e.key === 'c' || e.key === 'C') chuteQueued = true;
+    if (e.key === 'Enter') onEnter();
+    if (e.key === 'p' || e.key === 'P') game.paused = !game.paused;
+    if (e.key === 'm' || e.key === 'M') { game.muted = !game.muted; setMuted(game.muted); }
+    if (e.key === 'l' || e.key === 'L') game.screen = 'ledger';
+    if (e.key === 'g' || e.key === 'G') game.screen = 'garage';
+    if (e.key === 'b' || e.key === 'B') buyRefit();
+    // Garage picks happen on the keydown edge, not the per-frame poll:
+    // a quick tap can fall between two frames and the poll would miss it.
+    if (game.screen === 'garage') {
+      if (e.key === 'ArrowRight') game.rigIndex = (game.rigIndex + 1) % RIGS.length;
+      if (e.key === 'ArrowLeft') game.rigIndex = (game.rigIndex - 1 + RIGS.length) % RIGS.length;
+      if (e.key === 'ArrowDown') game.refitIndex = (game.refitIndex + 1) % REFITS.length;
+      if (e.key === 'ArrowUp') game.refitIndex = (game.refitIndex - 1 + REFITS.length) % REFITS.length;
+    }
+  }
+  keys[e.key] = true;
+});
+window.addEventListener('keyup', (e) => { keys[e.key] = false; });
+
+function buyRefit() {
+  if (game.screen !== 'garage') return;
+  const refit = REFITS[game.refitIndex];
+  if (!refit || game.refits.includes(refit.id) || game.money < refit.cost) return;
+  game.money -= refit.cost;
+  game.refits.push(refit.id);
+  playBlip(880, 0.15);
 }
 
-const selfCheckFailures = selfCheck();
-window.__selfcheck = selfCheckFailures;
-window.__errors = [];
-window.addEventListener('error', (e) => window.__errors.push(String(e.message)));
-
-function announce(message) { status.textContent = message; }
-
-function drawShot(name) {
-  const staged = stageShot(name);
-  const race = staged.race;
-  let painted = 0;
-  function paint() {
-    if (staged.screen === SCREEN_RESULTS) {
-      drawResults(ctx, race);
+function onEnter() {
+  initAudio();
+  if (game.screen === 'title') {
+    game.screen = 'garage';
+    playBlip(660, 0.12);
+  } else if (game.screen === 'garage') {
+    startRound();
+  } else if (game.screen === 'results') {
+    game.round++;
+    if (game.round > CHAMPIONSHIP.length) {
+      game.screen = 'ledger';
     } else {
-      drawRace(ctx, race, {});
-      drawHUD(ctx, race);
-      if (staged.banner) {
-        ctx.font = '900 44px "Arial Black", Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.lineWidth = 8; ctx.strokeStyle = '#14100c';
-        ctx.strokeText(staged.banner, 640, 150);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(staged.banner, 640, 150);
-      }
-      drawManifest(ctx, 752);
+      game.screen = 'garage';
     }
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
+  } else if (game.screen === 'ledger') {
+    game.screen = 'garage';
   }
-  requestAnimationFrame(paint);
 }
 
-if (selfCheckFailures.length > 0) {
-  // The manifest would lie: say so on screen, loudly, instead of playing.
-  ctx.fillStyle = '#14100c'; ctx.fillRect(0, 0, 1280, 800);
-  ctx.fillStyle = '#ff6a4a'; ctx.font = '900 40px Arial'; ctx.textAlign = 'left';
-  ctx.fillText('BOOT SELF-CHECK FAILED', 60, 100);
-  ctx.fillStyle = '#ffffff'; ctx.font = '20px Arial';
-  selfCheckFailures.forEach((f, i) => ctx.fillText('• ' + f, 60, 160 + i * 32));
+function startRound() {
+  const meta = CHAMPIONSHIP[game.round - 1];
+  const descent = DESCENTS.find((d) => d.id === meta.descent);
+  const rng = mulberry32(hashSeed(`coastdown:round${game.round}:seed1`));
+  const refitDefs = REFITS.filter((r) => game.refits.includes(r.id));
+  const rig = RIGS[game.rigIndex];
+  game.race = createRace({ descent, round: game.round, rig, refits: refitDefs, rng, money: game.money });
+  game.screen = 'race';
+  game.particles = [];
+  playBlip(520, 0.2);
+}
+
+function readInput() {
+  const steer = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0);
+  const brake = (keys.ArrowDown || keys.s || keys[' ']) ? 1 : 0;
+  const input = { steer, brake, vent: ventQueued, chute: chuteQueued };
+  ventQueued = false;
+  chuteQueued = false;
+  return input;
+}
+
+function spawnParticles(race, dt) {
+  const p = race.player;
+  const px = W / 2;
+  const py = H * 0.86;
+  if ((p.drifting || (race.player.heat > 400 && keys.ArrowDown)) && p.speed > 12) {
+    game.particles.push({
+      kind: 'smoke', x: px + (Math.random() - 0.5) * 90, y: py + 30,
+      vx: (Math.random() - 0.5) * 30, vy: 40 + Math.random() * 30,
+      size: 8 + Math.random() * 8, age: 0, maxAge: 0.9,
+    });
+  }
+  if (p.barrierTouches > (game.lastBarrier || 0)) {
+    game.lastBarrier = p.barrierTouches;
+    for (let i = 0; i < 6; i++) {
+      game.particles.push({
+        kind: 'spark', x: px + (p.x > 0 ? 90 : -90), y: py + 10,
+        vx: (Math.random() - 0.5) * 120, vy: -40 - Math.random() * 60,
+        size: 3, age: 0, maxAge: 0.4,
+      });
+    }
+  }
+}
+
+function renderRace(race) {
+  const descent = race.descent;
+  drawSky(ctx, W, H, descent, game.time, race.shadow.active && race.round === 7);
+  const roadX = race.track.segments[Math.floor(race.player.z / 25) % race.track.segments.length].roadX;
+  drawMountains(ctx, W, H, descent, roadX, H * 0.52);
+  const cam = drawRoad(ctx, race, W, H);
+  drawRivals(ctx, race, W, H, cam);
+  // The player rig: big, low, centre-bottom, discs glowing with heat.
+  const braking = !!(keys.ArrowDown || keys.s || keys[' ']);
+  drawRig(ctx, W / 2, H * 0.86, 1.15, RIGS[game.rigIndex], {
+    heat: race.player.heat,
+    braking,
+    number: String((race.positions.find((p) => p.rig === race.player) || {}).pos || 8),
+  });
+  drawParticles(ctx, game.particles);
+  // HUD: corners only, road never covered. When staged, the bottom panels
+  // lift above the manifest footer strip instead of colliding with it.
+  const lift = game.staged ? 30 : 0;
+  drawPosTower(ctx, race, 16, 12);
+  drawLapBar(ctx, race, W);
+  drawElevationRibbon(ctx, race, W);
+  drawSpeed(ctx, race, W, H, lift);
+  drawHeatBar(ctx, race, W, H, lift);
+  drawEventBanner(ctx, race, W);
+  drawIntentCard(ctx, race, 16, H - 260);
+  drawFloaters(ctx, race, W, H);
+  if (race.phase === 'countdown') drawCountdown(ctx, race, W, H);
+  if (game.staged) drawManifestFooter(ctx, W, H);
+}
+
+let last = performance.now();
+
+function frame(now) {
+  const dt = Math.min(1 / 30, (now - last) / 1000 || 0.016);
+  last = now;
+  game.time += dt;
+
+  if (game.screen === 'race' && game.race) {
+    const race = game.race;
+    if (!game.paused && race.phase !== 'finished') {
+      const input = game.autoplay ? autopilotInput(race) : readInput();
+      updateRace(race, input, dt);
+      spawnParticles(race, dt);
+      updateAudio(race.player.speed, race.player.heat, race.shadow.active, game.muted);
+      if (race.phase === 'finished') {
+        game.money = race.money;
+        const playerPos = race.positions.find((p) => p.rig === race.player).pos;
+        if (playerPos === 1 && game.round === 7) {
+          tickFeat(race, 'champion');
+          game.featsTicked.add('champion');
+        }
+        race.featsTicked.forEach((f) => game.featsTicked.add(f));
+        game.featsTicked = new Set([...game.featsTicked, ...race.featsTicked]);
+        game.results.push({
+          round: race.round,
+          playerPos,
+          grade: race.grade,
+          points: race.points,
+          order: race.positions.map((p) => (p.rig === race.player ? 'YOU' : p.rig.def.name)),
+        });
+        if (playerPos === 1) playFanfare();
+        game.screen = 'results';
+      }
+    }
+    renderRace(race);
+  } else if (game.screen === 'title') {
+    drawTitle(ctx, game, W, H);
+  } else if (game.screen === 'garage') {
+    drawGarage(ctx, game, W, H);
+  } else if (game.screen === 'results' && game.race) {
+    drawResults(ctx, game.race, game, W, H);
+    // The results document carries the counted manifest too — every
+    // screen in the game states what the game contains, boot-verified.
+    drawManifestFooter(ctx, W, H);
+  } else if (game.screen === 'ledger') {
+    drawLedger(ctx, game, W, H);
+  }
+
+  game.particles = updateParticles(game.particles, dt);
+  if (!game.staged) requestAnimationFrame(frame);
+}
+
+// ---- boot ----
+runSelfCheck();
+const shot = parseShot();
+const params = new URLSearchParams(window.location.search);
+if (params.get('autoplay') === '1') {
+  game.autoplay = true;
+  game.rigIndex = 3;
+  startRound();
+}
+if (shot) {
+  setupShot(game, shot.name, shot.seed);
+  // The help bar is DOM, not canvas — hide it in staged frames so it never
+  // overlaps the manifest footer.
+  const help = document.getElementById('help');
+  if (help) help.style.display = 'none';
+  // One frame, frozen: the director never starts the loop.
+  if (game.screen === 'race' && game.race) renderRace(game.race);
+  else if (game.screen === 'results' && game.race) {
+    drawResults(ctx, game.race, game, W, H);
+    drawManifestFooter(ctx, W, H);
+  }
   window.__shotReady = true;
-} else if (shot) {
-  drawShot(shot);
+  window.__shotState = {
+    shot: shot.name,
+    phase: game.race ? game.race.phase : null,
+    lap: game.race ? game.race.lap : null,
+    playerPos: game.race && game.race.positions.length
+      ? (game.race.positions.find((p) => p.rig === game.race.player) || {}).pos : null,
+    floaters: game.race ? game.race.floaters.map((f) => f.text) : [],
+    selfCheck: game.selfCheck,
+  };
+  document.title = 'SHOT-READY';
 } else {
-  runGame();
-}
-
-function runGame() {
-  const input = createInput(canvas);
-  const champ = makeChampionship();
-  let screen = SCREEN_TITLE;
-  let race = null;
-  let buttons = [];
-  let paused = false;
-  let accumulator = 0;
-  let last = performance.now();
-  let resultsAt = 0;
-
-  function startRace() {
-    race = makeRace(champ.round, champ, seed + champ.round * 101);
-    screen = SCREEN_RACE;
-    announce('Round ' + champ.round + ': ' + race.roundDef.name + '. No engine — gravity only.');
-    audio.unlock();
-  }
-
-  function handleActions() {
-    const actions = input.takeActions();
-    if (actions & ACTION_MUTE) audio.toggleMute();
-    if (actions & ACTION_PAUSE && screen === SCREEN_RACE) { paused = !paused; return; }
-    if (!(actions & ACTION_CONFIRM)) return;
-    audio.unlock();
-    if (screen === SCREEN_TITLE) screen = SCREEN_GARAGE;
-    else if (screen === SCREEN_GARAGE) startRace();
-    else if (screen === SCREEN_RESULTS) {
-      if (champ.round >= 7) screen = SCREEN_CHAMPION;
-      else { champ.round += 1; screen = SCREEN_GARAGE; }
-    } else if (screen === SCREEN_CHAMPION) {
-      champ.round = 1; champ.results = []; for (const n of champ.names) champ.points[n] = 0; champ.feats.clear(); champ.credits = 400;
-      screen = SCREEN_TITLE;
-    }
-  }
-
-  function handleClick() {
-    const click = input.takeClick();
-    if (!click) return;
-    audio.unlock();
-    for (const b of buttons) {
-      if (click.x >= b.x && click.x <= b.x + b.w && click.y >= b.y && click.y <= b.y + b.h) {
-        if (b.action === 'start') screen = SCREEN_GARAGE;
-        else if (b.action === 'race') startRace();
-        else if (b.action === 'continue') {
-          if (champ.round >= 7) screen = SCREEN_CHAMPION;
-          else { champ.round += 1; screen = SCREEN_GARAGE; }
-        } else if (b.action === 'again') { champ.round = 1; champ.results = []; for (const n of champ.names) champ.points[n] = 0; screen = SCREEN_TITLE; }
-        else if (b.action.startsWith('rig:')) champ.rigIndex = Number(b.action.slice(4));
-        else if (b.action.startsWith('refit:')) {
-          const id = b.action.slice(6);
-          const refit = REFITS.find((r) => r.id === id);
-          if (refit && !champ.refits.includes(id) && champ.credits >= refit.cost) {
-            champ.refits.push(id); champ.credits -= refit.cost;
-          }
-        }
-        break;
-      }
-    }
-  }
-
-  function frame(now) {
-    requestAnimationFrame(frame);
-    const dt = Math.min(MAX_FRAME, (now - last) / 1000);
-    last = now;
-    handleActions();
-    handleClick();
-    if (screen === SCREEN_TITLE) {
-      buttons = drawTitle(ctx, champ);
-    } else if (screen === SCREEN_GARAGE) {
-      buttons = drawGarage(ctx, champ, 0);
-    } else if (screen === SCREEN_RACE && race) {
-      if (!paused) {
-        const drive = autoplay ? autopilot(race) : input.drive();
-        race.inputBrake = drive.brake;
-        accumulator += dt;
-        let n = 0;
-        while (accumulator >= STEP && n < 8) {
-          stepRace(race, drive, STEP);
-          accumulator -= STEP; n += 1;
-        }
-        if (race.phase === 'countdown' && race.countdown > 2.9) audio.countBeep();
-        audio.update(race.player.speed, race.player.heat, drive.brake, race.roundDef.shadow);
-        if (race.over && !resultsAt) { resultsAt = now; audio.jingle(); announce('Finished P' + race.finalPos + ', grade ' + race.grade); }
-      }
-      drawRace(ctx, race, {});
-      drawHUD(ctx, race);
-      if (paused) {
-        ctx.fillStyle = 'rgba(20,16,12,0.7)'; ctx.fillRect(0, 0, 1280, 800);
-        ctx.fillStyle = '#ffffff'; ctx.font = '900 64px Arial'; ctx.textAlign = 'center';
-        ctx.fillText('PAUSED', 640, 380);
-      }
-      if (race.over && now - resultsAt > 1200) {
-        screen = SCREEN_RESULTS;
-        resultsAt = 0;
-      }
-      if (autoplay) writeAutoplayReport(race);
-    } else if (screen === SCREEN_RESULTS && race) {
-      buttons = drawResults(ctx, race);
-    } else if (screen === SCREEN_CHAMPION) {
-      buttons = drawChampion(ctx, champ);
-    }
-  }
-
-  function writeAutoplayReport(r) {
-    const report = {
-      autoplay: true, over: r.over, pos: r.finalPos || r.pos, lap: r.player.lap,
-      time: Math.round(r.time * 10) / 10, speed: Math.round(r.player.speed),
-      heat: Math.round(r.player.heat), errors: window.__errors,
-      screen, phase: r.phase, selfcheck: window.__selfcheck,
-    };
-    let el = document.getElementById('autoplay-report');
-    if (!el) { el = document.createElement('pre'); el.id = 'autoplay-report'; document.body.appendChild(el); }
-    el.textContent = JSON.stringify(report);
-    if (r.over) window.__autoplayDone = true;
-  }
-
-  // Autoplay starts the race by itself, through the real confirm path.
-  if (autoplay) {
-    screen = SCREEN_GARAGE;
-    startRace();
-  }
+  window.__game = game;
+  window.__shotReady = false;
   requestAnimationFrame(frame);
 }

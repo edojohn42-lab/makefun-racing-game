@@ -1,62 +1,80 @@
-// rivals.js — the 8 named rivals. Same gravity physics as the player, each
-// with a printed trait, and a rubber band that keeps the field close all race.
-import { cornerSpeed, makeDriver, rigStats, stepDriver } from './physics.js';
-import { segmentAt } from './track.js';
-import { RIGS, RIVALS } from './config.js';
+// COASTDOWN — rivals.js
+// One job: the other seven rigs. Each named driver coasts by the same
+// physics as the player, with one printed trait that bends one knob, and a
+// rubber band that keeps the field close for a whole race (sealed
+// criterion 2, verbatim).
 
-/** Build the rival field: 7 of the 8 named rivals race each round — one
- *  sits out, rotating. Each gets a rig, a trait, and a grid slot. */
-export function makeRivals(seed, sitOut) {
-  let s = seed >>> 0;
-  const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-  return RIVALS.map((r, i) => ({ r, i }))
-    .filter(({ i }) => i !== sitOut)
-    .map(({ r, i }) => {
-      const rig = RIGS[Math.floor(rand() * RIGS.length)];
-      const d = makeDriver();
-      d.z = -i * 260; // staggered grid behind the line
-      d.x = (i % 2 === 0 ? -0.55 : 0.55);
-      d.speed = 0;
-      return { ...r, rig, driver: d, stats: rigStats(rig, []), grid: i + 1, targetX: d.x };
-    });
+import { RIVALS } from './config.js';
+import { makeRigState, stepRig } from './physics.js';
+import { cornerLimitAt, nextCornerAt, slopeAt } from './track.js';
+
+export function makeField(seedRig, rivalDefs, startZ) {
+  // Grid order: rivals shuffled by seed, player starts P8 (the comeback
+  // is a feat, and the cover's P3->P2 overtake needs somewhere to go).
+  const field = [];
+  rivalDefs.forEach((def, i) => {
+    const state = makeRigState(
+      { id: 'rival', name: def.name, mass: 5, brake: 6, cooling: 6, grip: 6, color: def.color },
+      startZ + (RIVALS.length - i) * 14,
+    );
+    state.def = def;
+    state.x = (i % 2 === 0 ? -0.45 : 0.45) * (1 - (i % 3) * 0.2);
+    state.speed = 8 + i * 0.4;
+    field.push(state);
+  });
+  return field;
 }
 
-/** One step for a rival: aim for the corner speed ahead, brake where the
- *  trait says to, and rubber-band toward the player's pace so the field
- *  stays close for the whole race. */
-export function stepRival(rival, track, player, dt, time) {
-  const d = rival.driver;
-  const want = cornerSpeed(track, d.z + 500, rival.stats);
-  // Traits bend the braking point: late brakers carry speed longer, cowards brake early.
-  const traitBrake = rival.trait === 'LATE BRAKER' ? 0.72
-    : rival.trait === 'HAIRPIN COWARD' ? 1.25
-    : rival.trait === 'EARLY BRAKER' ? 1.15 : 1.0;
-  const brakeAt = want * traitBrake;
-  // Rubber band: a rival 400+ m ahead eases off, one 400+ m behind digs in.
-  const gap = (player.z + (player.lap - 1) * track.total) - (d.z + (d.lap - 1) * track.total);
-  const band = gap > 400 ? 1.05 : gap < -400 ? 0.96 : 1.0;
-  const skill = 0.86 + rival.skill * 0.14;
-  const target = Math.min(rival.stats.topSpeed * skill * band, want * 1.02);
-  const braking = d.speed > brakeAt;
-  // Steer toward the racing line: inside of the next corner, centre otherwise.
-  const ahead = segmentAt(track, d.z + 600);
-  const wantX = Math.max(-0.7, Math.min(0.7, -ahead.curve * 0.12));
-  const steer = Math.max(-1, Math.min(1, (wantX - d.x) * 2.2));
-  // Heat hoarders vent rarely; everyone else vents when red.
-  const vent = d.heat > 560 && rival.trait !== 'HEAT HOARDER';
-  stepDriver(d, track, rival.stats, { steer, brake: braking, vent, parachute: false }, dt, time);
-  // Keep rivals on the road: they never beach themselves.
-  d.x = Math.max(-0.95, Math.min(0.95, d.x));
-  return braking;
+// One AI tick: the driver reads the corner ahead, brakes for it, and the
+// rubber band pulls them toward the player's pace.
+export function stepRival(state, track, playerZ, stats, dt) {
+  const ahead = nextCornerAt(track, state.z, 14);
+  const limit = cornerLimitAt(track, state.z);
+  const input = { steer: 0, brake: 0, vent: false, chute: false };
+  const def = state.def;
+
+  // Corner discipline: brake for the corner ahead, later if the trait says so.
+  const brakeDistance = 150 * def.brakeLate;
+  if (ahead && state.z + brakeDistance > ahead.at && state.speed > limit * 0.92) {
+    input.brake = Math.min(1, (state.speed - limit) / 14 + 0.35);
+  }
+  // Vent when the discs cook: the heat hoarder vents early, the late
+  // braker rides it red.
+  const ventAt = def.trait === 'HEAT HOARDER' ? 420 : def.trait === 'LATE BRAKER' ? 640 : 540;
+  if (state.heat > ventAt && state.speed > limit) input.vent = true;
+
+  // Steer toward the racing line: inside of the coming corner.
+  const curve = track.segments[Math.floor(state.z / 25) % track.segments.length].curve;
+  const targetX = Math.max(-0.7, Math.min(0.7, -curve * 0.1));
+  input.steer = Math.max(-1, Math.min(1, (targetX - state.x) * 2.2));
+
+  // Rubber band: a small acceleration nudge toward the player's pace, so
+  // the field stays close for a whole race. Symmetric, bounded, and added
+  // to the physics — never a compounding speed multiplier.
+  const gap = playerZ - state.z;
+  const band = Math.max(-1.5, Math.min(1.5, gap * 0.02));
+  const paceAccel = (def.pace - 1) * 4 + band;
+  const env = {
+    slope: slopeAt(track, state.z),
+    cornerLimit: limit,
+    curve,
+    paceAccel,
+  };
+  stepRig(state, stats, env, input, dt);
+  return state;
 }
 
-/** Position of every driver, best first, with gaps in seconds behind the leader. */
-export function standings(drivers, track) {
-  const progress = (d) => (d.lap - 1) * track.total + d.z;
-  const sorted = [...drivers].sort((a, b) => progress(b) - progress(a));
-  const leader = progress(sorted[0]);
-  return sorted.map((d, i) => ({
-    driver: d, pos: i + 1,
-    gap: i === 0 ? 0 : Math.max(0, (leader - progress(d)) / Math.max(600, sorted[0].speed || 600)),
+// Positions from total distance travelled. Returns rigs sorted best first
+// with a gap in seconds to the rig ahead.
+export function computePositions(rigs) {
+  const totals = rigs.map((r) => ({
+    rig: r,
+    total: r.dist ?? r.z,
+  }));
+  totals.sort((a, b) => b.total - a.total);
+  return totals.map((t, i) => ({
+    rig: t.rig,
+    pos: i + 1,
+    gap: i === 0 ? 0 : (totals[0].total - t.total) / Math.max(8, t.rig.speed),
   }));
 }

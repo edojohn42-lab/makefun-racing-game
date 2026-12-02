@@ -1,298 +1,292 @@
-// race.js — laps, positions, timing, the 9 telegraphed events, the 7-round
-// championship, the 15 feats, and the one event→words mapper: every game
-// event becomes floater text through this function, nothing happens silently.
+// COASTDOWN — race.js
+// One job: the race itself. Laps, timing, positions, the championship, the
+// telegraphed events, the feats. One event→words mapper turns every event
+// into floater text, so nothing happens silently.
+
 import {
-  CHAMPIONSHIP_ROUNDS, EVENTS, LAPS, POINTS, RIGS, RIVALS, ROUNDS,
+  LAPS, POINTS_TABLE, CHAMPIONSHIP, EVENTS, FEATS, RIVALS,
 } from './config.js';
-import { buildTrack } from './track.js';
-import { gravityFeed, makeDriver, rigStats, stepDriver } from './physics.js';
-import { makeRivals, standings, stepRival } from './rivals.js';
+import { buildTrack, cornerLimitAt, slopeAt } from './track.js';
+import { makeRigState, stepRig, effectiveStats, slipstreamGain, kmh, VENT_COOLDOWN, HEAT_FADE_START } from './physics.js';
+import { makeField, stepRival, computePositions } from './rivals.js';
+import { mulberry32, range } from './rng.js';
 
-/** One event→words mapper: every game event becomes floater text here. */
-export function eventToWords(kind, data) {
-  switch (kind) {
-    case 'overtake': return `P${data.from} → P${data.to}!`;
-    case 'slipstream': return 'WAKE +' + data.bonus + ' KM/H';
-    case 'gravity': return 'GRAVITY FEED +' + data.pct + '%';
-    case 'scrape': return 'SCRAPE!';
-    case 'fade': return 'BRAKES FADING — VENT [Q]';
-    case 'vent': return 'VENT −' + data.deg + '°';
-    case 'event': return data.name + ' — ' + data.counter;
-    case 'lap': return 'LAP ' + data.lap + '/3';
-    case 'finish': return 'FINISH — P' + data.pos + ' · ' + data.grade;
-    case 'goat': return 'GOAT! HOLD YOUR LINE';
-    case 'rock': return 'ROCKFALL — PICK A SIDE';
-    case 'shadow': return 'SHADOW ' + data.m + ' M — STAY IN THE LIGHT';
-    default: return String(kind).toUpperCase();
-  }
-}
-
-/** A floater: text that rises and fades over the road. */
-export function makeFloater(text, x, y, color) {
-  return { text, x, y, age: 0, life: 2.2, color: color || '#ffffff' };
-}
-
-/** Fresh championship state: points per driver keyed by name, round results, feats ticked. */
-export function makeChampionship() {
-  const points = { YOU: 0 };
-  for (const r of RIVALS) points[r.name] = 0;
-  return {
-    round: 1, points,
-    names: ['YOU', ...RIVALS.map((r) => r.name)],
-    results: [], feats: new Set(), credits: 400, refits: [], rigIndex: 0,
+// One event→words mapper: every game event becomes floater text here.
+export function eventWords(event, detail) {
+  const lines = {
+    tailwind: `TAILWIND +${detail || 12} KM/H — FREE SPEED`,
+    crosswind: 'CROSSWIND — LEAN INTO IT',
+    gravel: 'GRAVEL — BRAKE EARLY',
+    goat: 'GOAT! STEER AROUND',
+    fade: 'BRAKES FADING — VENT NOW',
+    fog: 'FOG BANK — FOLLOW THE EDGE LINE',
+    rockfall: 'ROCKFALL — PICK A GAP',
+    glare: 'LOW SUN — WATCH THE SHADOW LINE',
+    shadow: `SHADOW ${detail || 240} M — STAY IN THE LIGHT`,
+    overtake: (p) => `P${p + 1} → P${p}!`,
+    wake: 'WAKE +8 KM/H',
+    vent: 'VENTED — BRAKES −40°',
   };
+  const line = lines[event];
+  return typeof line === 'function' ? line(detail) : line || event.toUpperCase();
 }
 
-/** A race on round `round` (1..7). Round 7 is the SHADOW FINAL. */
-export function makeRace(round, champ, seed) {
-  const roundDef = CHAMPIONSHIP_ROUNDS[round - 1];
-  const track = buildTrack(roundDef.track);
-  const rig = RIGS[champ.rigIndex];
-  const stats = rigStats(rig, champ.refits);
-  const player = makeDriver();
-  player.z = -7 * 260; // P8 on the grid — last to first is a feat
-  player.x = 0.55;
-  // 8-car field: the player + 7 of the 8 named rivals; one sits out, rotating by round.
-  const sitOut = (round - 1) % RIVALS.length;
-  const rivals = makeRivals(seed, sitOut);
-  rivals.forEach((r, i) => { r.driver.z = -i * 260; });
+export function createRace(opts) {
+  const { descent, round, rig, refits, rng } = opts;
+  const track = buildTrack(descent);
+  const stats = effectiveStats(rig, refits);
+  const player = makeRigState(rig, 0);
+  player.lap = 1;
+  player.name = 'YOU';
+  player.color = rig.color;
+  const rivals = makeField(rig, RIVALS, 0);
+  rivals.forEach((r) => { r.lap = 1; });
+  // 7 race each round, 1 sits out rotating by round number.
+  const sittingOut = (round - 1) % RIVALS.length;
+  const racing = rivals.filter((_, i) => i !== sittingOut);
+
   const race = {
-    round, roundDef, track, rig, stats, player, rivals, seed,
-    time: 0, phase: 'countdown', countdown: 3.2, over: false,
-    floaters: [], particles: [], labels: [],
-    events: scheduleEvents(roundDef, track), eventIndex: 0,
-    telegraph: null, // {event, until} — the banner with its counter
-    shadowZ: null, shadowSpeed: 0, // round 7 only: the sunset wall behind the field
-    fogUntil: 0, glareUntil: 0, gravelUntil: 0, windUntil: 0, windDir: 0,
-    rocks: [], goats: [], // obstacles on the road, {z, x, kind}
-    champ, lastPos: 8, pos: 8, gaps: [], lapSeen: 1, goatsEventSeen: false, goatHit: false,
-    sitOutName: RIVALS[sitOut].name, lastFeed: -99, lastShadowWarn: -99,
-    featFlags: { brakedOnComb: false, maxHeat: 0, slipstreams: 0, vents: 0, overtakesInHairpin: 0, ledEveryLap: true, passesThisLap: 0 },
-    hitStop: 0, raceLog: [], inputBrake: false,
+    descent, round, track, stats, player, rivals: racing, sittingOut: RIVALS[sittingOut].name,
+    lap: 1, phase: 'countdown', countdown: 3.2, rng,
+    raceTime: 0, lapStart: 0, lastLap: 0, bestLap: 0,
+    positions: [], floaters: [], log: [],
+    events: scheduleEvents(descent, round, rng),
+    activeEvent: null, obstacles: [],
+    featsTicked: new Set(), featEvents: [],
+    shadow: { active: round === 7, distance: 240 },
+    money: opts.money || 0, points: 0, grade: 'C',
+    overtakeCount: 0, overtakesThisLap: 0, wasP8: false,
+    hitStop: 0, finished: false, finishOrder: [],
   };
-  if (roundDef.shadow) race.shadowZ = -4000; // the wall starts well behind the grid
+  // The grid is a real position from the first tick: the POS tower shows
+  // all eight rigs even while the countdown is still running.
+  updatePositions(race);
   return race;
 }
 
-/** Events pinned to distances along the lap, in order, with their counters. */
-export function scheduleEvents(roundDef, track) {
-  const pick = roundDef.shadow
-    ? ['tailwind', 'gravel', 'crosswind', 'fade-warning', 'rockfall', 'glare', 'shadow']
-    : ['tailwind', 'goats', 'gravel', 'crosswind', 'fade-warning', 'fog', 'rockfall', 'glare'];
-  const at = [0.12, 0.28, 0.42, 0.55, 0.66, 0.76, 0.86, 0.94];
-  return pick.map((id, i) => {
-    const ev = EVENTS.find((e) => e.id === id);
-    return { ...ev, atLap: at[i % at.length], triggered: false, telegraphed: false };
-  });
+function scheduleEvents(descent, round, rng) {
+  const pool = EVENTS.filter((e) => e.id !== 'shadow' && e.id !== 'fade');
+  const chosen = [];
+  const lapLen = 64 * 25;
+  for (let i = 0; i < 4; i++) {
+    const ev = pool[Math.floor(rng() * pool.length)];
+    const lap = 1 + Math.floor(rng() * 3);
+    chosen.push({
+      ...ev,
+      at: (lap - 1) * lapLen + range(rng, 200, lapLen - 300),
+      lap,
+      done: false,
+      announced: false,
+    });
+  }
+  if (round === 7) {
+    chosen.push({ ...EVENTS.find((e) => e.id === 'shadow'), at: 400, lap: 1, done: false, announced: false });
+  }
+  chosen.sort((a, b) => a.at - b.at);
+  return chosen;
 }
 
-/** Advance the race one fixed step. `input` is the player's {steer, brake, vent, parachute}. */
-export function stepRace(race, input, dt) {
-  const p = race.player;
-  if (race.hitStop > 0) { race.hitStop -= dt; return; }
+export function pushFloater(race, text, kind) {
+  race.floaters.push({ text, kind: kind || 'info', age: 0, maxAge: 1.6 });
+  if (race.floaters.length > 4) race.floaters.shift();
+}
+
+export function tickFeat(race, id) {
+  if (!race.featsTicked.has(id)) {
+    race.featsTicked.add(id);
+    const feat = FEATS.find((f) => f.id === id);
+    race.featEvents.push(feat ? feat.name : id);
+    pushFloater(race, `FEAT — ${feat ? feat.name : id}`, 'feat');
+  }
+}
+
+function updatePositions(race) {
+  const all = [race.player, ...race.rivals];
+  const totals = all.map((r) => ({ r, total: r.dist ?? r.z }));
+  totals.sort((a, b) => b.total - a.total);
+  const prev = race.positions.find((p) => p.rig === race.player);
+  race.positions = totals.map((t, i) => ({
+    rig: t.r, pos: i + 1, gap: i === 0 ? 0 : (totals[0].total - t.total) / Math.max(10, t.r.speed),
+  }));
+  const now = race.positions.find((p) => p.rig === race.player);
+  if (prev && now && now.pos < prev.pos) {
+    race.overtakeCount++;
+    race.overtakesThisLap++;
+    pushFloater(race, eventWords('overtake', now.pos), 'overtake');
+    if (now.pos === 1 && race.lap === 3) tickFeat(race, 'late-braker');
+  }
+  if (now && now.pos === 8) race.wasP8 = true;
+  if (race.overtakesThisLap >= 3) tickFeat(race, 'triple');
+}
+
+export function updateRace(race, input, dt) {
+  if (race.phase === 'finished') return race;
   if (race.phase === 'countdown') {
     race.countdown -= dt;
     if (race.countdown <= 0) {
-      race.phase = 'racing'; race.time = 0; p.lapStart = 0;
-      race.rivals.forEach((r) => { r.driver.lapStart = 0; });
+      race.phase = 'racing';
+      pushFloater(race, 'GO! NO ENGINE — GRAVITY ONLY', 'go');
     }
-    return;
+    return race;
   }
-  if (race.over) return;
-  race.time += dt;
-  // Events: telegraph 6 s ahead, trigger on arrival; the set repeats each lap.
-  if (p.lap !== race.lapSeen) {
-    race.lapSeen = p.lap;
-    race.eventIndex = 0;
-    for (const ev of race.events) { ev.triggered = false; ev.telegraphed = false; }
-  }
-  const lapFrac = (p.z / race.track.total + (p.lap - 1)) / LAPS;
-  const next = race.events[race.eventIndex];
-  if (next && !next.triggered) {
-    const frac = next.atLap / LAPS + (p.lap - 1) / LAPS;
-    if (lapFrac > frac - 0.06 && !next.telegraphed) {
-      next.telegraphed = true;
-      race.telegraph = { event: next, until: race.time + 5 };
-    }
-    if (lapFrac >= frac) {
-      next.triggered = true;
-      race.eventIndex += 1;
-      triggerEvent(race, next);
-    }
-  }
-  if (race.telegraph && race.time > race.telegraph.until) race.telegraph = null;
-  // Shadow wall (round 7): it advances at 97% of YOUR pace — beatable by
-  // driving, deadly if you stall. A wall faster than the player is not a race.
-  if (race.shadowZ !== null) {
-    race.shadowZ += Math.max(p.speed * 0.97, 1200) * dt;
-    const dist = (p.z + (p.lap - 1) * race.track.total) - race.shadowZ;
-    if (dist < 400 && race.time - race.lastShadowWarn > 4) {
-      race.lastShadowWarn = race.time;
-      race.floaters.push(makeFloater(eventToWords('shadow', { m: Math.max(0, Math.round(dist)) }), 640, 300, '#b48cff'));
-    }
-    if (dist <= 0) { endRace(race, 'shadow'); return; }
-  }
-  // Player.
-  const effInput = { ...input };
-  if (race.windUntil > race.time) effInput.steer += race.windDir * 0.35;
-  if (race.gravelUntil > race.time) effInput.steer *= 1.4; // loose surface: steering goes vague
-  const words = stepDriver(p, race.track, race.stats, effInput, dt, race.time);
-  for (const w of words) race.floaters.push(makeFloater(w, 640 + (Math.random() - 0.5) * 200, 420, '#ffd94a'));
-  race.featFlags.maxHeat = Math.max(race.featFlags.maxHeat, p.heat);
-  if (p.brakedThisLap && race.track.def.id === 'the-comb') race.featFlags.brakedOnComb = true;
-  // Slipstream: a rival 15–60 m ahead, same line — borrowed speed, printed.
-  const ahead = race.rivals.find((r) => {
-    const dz = (r.driver.z + (r.driver.lap - 1) * race.track.total) - (p.z + (p.lap - 1) * race.track.total);
-    return dz > 15 && dz < 60 && Math.abs(r.driver.x - p.x) < 0.5;
-  });
-  if (ahead && !p.slipstream) {
-    p.slipstream = true;
-    p.speed += 200;
-    race.featFlags.slipstreams += 1;
-    race.floaters.push(makeFloater(eventToWords('slipstream', { bonus: 8 }), 640, 360, '#7ae0ff'));
-  } else if (!ahead) p.slipstream = false;
-  // Gravity-feed floater on steep drops.
-  if (gravityFeed(race.track, p.z) > 60 && race.time - race.lastFeed > 6) {
-    race.lastFeed = race.time;
-    race.floaters.push(makeFloater(eventToWords('gravity', { pct: gravityFeed(race.track, p.z) }), 700, 330, '#ffd94a'));
-  }
-  // Obstacles: goats and rocks cost speed on contact.
-  for (const o of [...race.rocks, ...race.goats]) {
-    if (Math.abs(o.z - p.z) < 120 && Math.abs(o.x - p.x) < 0.35) {
-      p.speed *= 0.55;
-      race.hitStop = 0.09;
-      if (o.kind === 'goat') race.goatHit = true;
-      race.floaters.push(makeFloater(o.kind === 'goat' ? 'GOAT! −SPEED' : 'ROCK HIT!', 640, 380, '#ff6a4a'));
-      o.z = -1e9; // consumed
-    }
-  }
-  // Rivals.
-  for (const r of race.rivals) stepRival(r, race.track, p, dt, race.time);
-  // Positions, overtakes, finish.
-  const order = standings([p, ...race.rivals.map((r) => r.driver)], race.track);
-  const myRow = order.find((row) => row.driver === p);
-  race.pos = myRow.pos;
-  race.gaps = order;
-  if (race.pos < race.lastPos) {
-    race.floaters.push(makeFloater(eventToWords('overtake', { from: race.lastPos, to: race.pos }), 640, 300, '#7dff8a'));
-    const seg = race.track.segments[Math.floor(p.z / 200) % race.track.count];
-    if (seg.corner) race.featFlags.overtakesInHairpin += 1;
-    race.featFlags.passesThisLap += 1;
-    race.hitStop = 0.06;
-  }
-  if (race.pos > 1) race.featFlags.ledEveryLap = false;
-  race.lastPos = race.pos;
-  if (p.lap > LAPS) endRace(race, 'finish');
-  // Particles and floaters age.
-  spawnParticles(race, dt);
-  for (const f of race.floaters) f.age += dt;
-  race.floaters = race.floaters.filter((f) => f.age < f.life);
-  for (const pt of race.particles) { pt.age += dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; }
-  race.particles = race.particles.filter((pt) => pt.age < pt.life);
-}
+  race.raceTime += dt;
+  if (race.hitStop > 0) { race.hitStop -= dt; return race; }
 
-/** Apply a triggered event: its effect, its counter text, its floater. */
-export function triggerEvent(race, ev) {
-  race.floaters.push(makeFloater(eventToWords('event', ev), 640, 260, '#ffffff'));
-  switch (ev.id) {
-    case 'tailwind': race.windUntil = race.time + 5; race.windDir = 0; race.player.speed += 250; break;
-    case 'crosswind': race.windUntil = race.time + 4; race.windDir = Math.random() < 0.5 ? -1 : 1; break;
-    case 'gravel': race.gravelUntil = race.time + 4; break;
-    case 'goats': {
-      race.goatsEventSeen = true;
-      for (let i = 0; i < 3; i += 1) race.goats.push({ kind: 'goat', z: race.player.z + 900 + i * 260, x: -0.6 + i * 0.6 });
-      break;
-    }
-    case 'fade-warning': race.player.heat = Math.max(race.player.heat, 520); break;
-    case 'fog': race.fogUntil = race.time + 6; break;
-    case 'rockfall': {
-      for (let i = 0; i < 4; i += 1) race.rocks.push({ kind: 'rock', z: race.player.z + 1100 + i * 300, x: -0.8 + (i % 3) * 0.8 });
-      break;
-    }
-    case 'glare': race.glareUntil = race.time + 4; break;
-    case 'shadow': race.shadowZ = Math.max(race.shadowZ, (race.player.z + (race.player.lap - 1) * race.track.total) - 240); break;
-    default: break;
-  }
-}
-
-/** Smoke when drifting, sparks when scraping, streaks at speed. */
-export function spawnParticles(race, dt) {
+  const track = race.track;
   const p = race.player;
-  if (p.drifting && Math.random() < 0.7) {
-    race.particles.push({ x: 640 + (Math.random() - 0.5) * 120, y: 640, vx: (Math.random() - 0.5) * 60, vy: -40 - Math.random() * 40, age: 0, life: 0.9, kind: 'smoke', size: 14 + Math.random() * 18 });
+  const env = {
+    slope: slopeAt(track, p.z),
+    cornerLimit: cornerLimitAt(track, p.z),
+    curve: track.segments[Math.floor(p.z / 25) % track.segments.length].curve,
+  };
+
+  // Active event effects on the player.
+  let extraAccel = 0;
+  let gripScale = 1;
+  if (race.activeEvent) {
+    const ev = race.activeEvent;
+    if (ev.id === 'tailwind') extraAccel = 1.1;
+    if (ev.id === 'crosswind') p.x += Math.sin(race.raceTime * 2.2) * 0.35 * dt;
+    if (ev.id === 'gravel') gripScale = 0.6;
+    if (race.raceTime > ev.until) race.activeEvent = null;
   }
-  if (p.scraping && Math.random() < 0.8) {
-    race.particles.push({ x: 640 + (p.x > 0 ? 150 : -150), y: 620, vx: (p.x > 0 ? 120 : -120), vy: -80 - Math.random() * 80, age: 0, life: 0.5, kind: 'spark', size: 3 + Math.random() * 3 });
+
+  // Slipstream: the car ahead lends speed.
+  const ahead = race.rivals.find((r) => r.z > p.z && r.z - p.z < 14 && Math.abs(r.x - p.x) < 0.4);
+  if (ahead) {
+    p.slipTime += dt;
+    if (p.slipTime > 5) tickFeat(race, 'wake');
   }
-  if (p.speed > 3000 && Math.random() < 0.4) {
-    race.particles.push({ x: Math.random() * 1280, y: Math.random() * 500, vx: 0, vy: 500 + Math.random() * 300, age: 0, life: 0.35, kind: 'streak', size: 2 });
+
+  const speedBeforeStep = p.speed;
+  stepRig(p, race.stats, env, input, dt);
+  if (extraAccel > 0) p.speed += extraAccel * dt;
+  if (gripScale < 1 && Math.abs(input.steer || 0) > 0.5) p.speed *= 1 - 0.2 * dt;
+
+  // VENT floater — prints its own arithmetic: the speed the vent scrubbed.
+  if (input.vent && p.ventCooldown > VENT_COOLDOWN - dt - 0.01) {
+    pushFloater(race, `VENTED — ${kmh(speedBeforeStep)} → ${kmh(p.speed)} KM/H · BRAKES −40°`, 'vent');
+    if (p.ventCount >= 5) tickFeat(race, 'vent-master');
   }
+  if (p.heat > HEAT_FADE_START && !race.fadeWarned) {
+    race.fadeWarned = true;
+    pushFloater(race, eventWords('fade'), 'warn');
+  }
+  if (p.heat > 600 && race.lap === LAPS) tickFeat(race, 'redline');
+
+  // Rivals step with the same physics.
+  for (const r of race.rivals) {
+    stepRival(r, track, p.z, { mass: 5, brake: 6, cooling: 6, grip: 6, heatSlow: 0, ventBonus: 0 }, dt);
+    const gain = slipstreamGain(r, p);
+    if (gain > 0) r.speed += gain * dt;
+  }
+
+  // Lap counting: lap is the floor of total distance over lap length.
+  const lapLen = track.lapLength;
+  const newLap = Math.min(LAPS + 1, Math.floor(p.z / lapLen) + 1);
+  if (newLap > race.lap) {
+    const lapTime = race.raceTime - race.lapStart;
+    race.lastLap = lapTime;
+    if (!race.bestLap || lapTime < race.bestLap) race.bestLap = lapTime;
+    race.lapStart = race.raceTime;
+    if (!p.offRoad) tickFeat(race, 'clean-lap');
+    race.overtakesThisLap = 0;
+    race.lap = newLap;
+    p.brakedThisLap = false;
+    if (race.lap > LAPS) {
+      finishRace(race);
+      return race;
+    }
+    pushFloater(race, `LAP ${race.lap}/${LAPS}`, 'lap');
+  }
+
+  // Event triggers.
+  for (const ev of race.events) {
+    if (!ev.announced && p.z > ev.at - 300 && p.z < ev.at) {
+      ev.announced = true;
+      pushFloater(race, `${ev.name} — ${ev.counter}`, 'telegraph');
+      race.log.push(`${ev.name} telegraphed at ${Math.round(ev.at)} m`);
+    }
+    if (!ev.done && p.z >= ev.at) {
+      ev.done = true;
+      race.activeEvent = { ...ev, until: race.raceTime + 6 };
+      pushFloater(race, eventWords(ev.id), 'event');
+      if (ev.id === 'goat' || ev.id === 'rockfall') {
+        race.obstacles.push({ x: (race.rng() - 0.5) * 1.4, z: ev.at + 120, kind: ev.id, hit: false });
+      }
+    }
+  }
+
+  // Obstacle hits.
+  for (const ob of race.obstacles) {
+    if (!ob.hit && Math.abs(p.z - ob.z) < 8 && Math.abs(p.x - ob.x) < 0.35) {
+      ob.hit = true;
+      p.speed *= 0.6;
+      race.hitStop = 0.12;
+      pushFloater(race, ob.kind === 'goat' ? 'GOAT HIT — SLOW DOWN, SHOW SOME RESPECT' : 'ROCK HIT — LINE RUINED', 'hit');
+    }
+  }
+
+  // The Comb, taken without braking, is a feat.
+  const lapPos = p.z % track.lapLength;
+  if (race.descent.id === 'comb' && race.lap === 2 && !p.brakedThisLap && lapPos > track.lapLength * 0.5) {
+    tickFeat(race, 'full-send');
+  }
+
+  // Shadow Final: the terminator gains when you are slow, loses when fast.
+  if (race.shadow.active) {
+    race.shadow.distance -= (p.speed < 30 ? 4 : -1.2) * dt;
+    if (race.shadow.distance <= 0) {
+      race.shadow.distance = 0;
+      pushFloater(race, 'EATEN BY THE SHADOW', 'hit');
+      finishRace(race, true);
+      return race;
+    }
+    if (Math.floor(race.raceTime) % 5 === 0) {
+      pushFloater(race, eventWords('shadow', Math.round(race.shadow.distance)), 'shadow');
+    }
+  }
+
+  updatePositions(race);
+
+  // Floaters age.
+  for (const f of race.floaters) f.age += dt;
+  race.floaters = race.floaters.filter((f) => f.age < f.maxAge);
+  return race;
 }
 
-/** Close a race: standings, points, grades, feats. `how` = 'finish' | 'shadow'. */
-export function endRace(race, how) {
-  race.over = true;
-  race.phase = 'results';
-  const order = standings([race.player, ...race.rivals.map((r) => r.driver)], race.track);
-  const myRow = order.find((row) => row.driver === race.player);
-  const pos = how === 'shadow' ? 8 : myRow.pos;
-  race.finalPos = pos;
-  race.finalStandings = order.map((row, i) => ({
-    pos: i + 1, name: row.driver === race.player ? 'YOU' : race.rivals.find((r) => r.driver === row.driver).name,
-    gap: row.gap, bestLap: row.driver.bestLap, isPlayer: row.driver === race.player,
-  }));
-  const pts = how === 'shadow' ? 0 : POINTS[pos - 1];
-  race.pointsEarned = pts;
-  race.grade = gradeFor(pos, race);
-  race.champ.points.YOU += pts;
-  for (const row of order) {
-    if (row.driver === race.player) continue;
-    const rival = race.rivals.find((r) => r.driver === row.driver);
-    race.champ.points[rival.name] += POINTS[row.pos - 1];
+export function finishRace(race, eaten) {
+  race.phase = 'finished';
+  race.finished = true;
+  updatePositions(race);
+  const order = race.positions.map((p) => p.rig);
+  race.finishOrder = order;
+  const playerPos = race.positions.find((p) => p.rig === race.player).pos;
+  const pts = eaten ? 0 : POINTS_TABLE[playerPos - 1] || 0;
+  race.points = pts;
+  race.grade = playerPos === 1 ? 'S' : playerPos <= 3 ? 'A' : playerPos <= 5 ? 'B' : 'C';
+  if (playerPos <= 3) tickFeat(race, 'podium');
+  if (playerPos === 1 && race.wasP8) tickFeat(race, 'comeback');
+  if (playerPos === 1 && race.player.barrierTouches === 0) tickFeat(race, 'ghost');
+  if (playerPos === 1 && race.player.ventCount === 0) tickFeat(race, 'iron');
+  if (race.round === 7 && !eaten) tickFeat(race, 'shadow');
+  if (race.player.driftTime > 10) tickFeat(race, 'drift-king');
+  // Photo finish: winner decided by less than half a second.
+  if (playerPos === 1 && race.positions[1] && race.positions[1].gap < 0.5) tickFeat(race, 'photo');
+  race.money += 60 + pts * 4;
+  return race;
+}
+
+export function championshipPoints(results) {
+  const table = new Map();
+  for (const r of results) {
+    for (const [name, pts] of r.points) {
+      table.set(name, (table.get(name) || 0) + pts);
+    }
   }
-  race.champ.results.push({ round: race.round, track: race.roundDef.name, pos, pts, grade: race.grade, bestLap: race.player.bestLap });
-  race.champ.credits += 60 + pts * 4;
-  checkFeats(race, how);
-  race.floaters.push(makeFloater(eventToWords('finish', { pos, grade: race.grade }), 640, 300, '#ffd94a'));
+  return [...table.entries()].sort((a, b) => b[1] - a[1]);
 }
 
-/** S/A/B/C/D from finishing position and race craft. */
-export function gradeFor(pos, race) {
-  const craft = race.featFlags.slipstreams * 2 + race.featFlags.vents;
-  const score = (9 - pos) * 10 + Math.min(15, craft);
-  if (score >= 95) return 'S';
-  if (score >= 85) return 'A';
-  if (score >= 70) return 'B';
-  if (score >= 50) return 'C';
-  return 'D';
-}
-
-/** Tick feats whose conditions this race met. */
-export function checkFeats(race, how) {
-  const f = race.featFlags;
-  const tick = (id) => race.champ.feats.add(id);
-  if (!f.brakedOnComb && race.track.def.id === 'the-comb') tick('full-send');
-  if (f.maxHeat > 600) tick('redline');
-  if (race.finalPos === 1 && race.player.barrierTouches === 0) tick('ghost');
-  if (f.slipstreams >= 5) tick('wake-rider');
-  if (race.player.ventCount >= 10) tick('vent-master');
-  if (f.maxHeat <= 300 && race.finalPos === 1) tick('cool-head');
-  if (how !== 'shadow' && race.roundDef.shadow) tick('shadow-survivor');
-  if (f.ledEveryLap && race.finalPos === 1) tick('pole-to-flag');
-  if (race.finalPos === 1) tick('last-to-first'); // the player always starts P8
-  if (f.overtakesInHairpin >= 3) tick('hairpin-king');
-  if (race.goatsEventSeen && !race.goatHit) tick('goat-dodger');
-  if (f.passesThisLap >= 3) tick('triple-overtake');
-  if (race.player.parachuteUsed && race.track.def.id === 'summit-drop') tick('parachute-save');
-  if (race.champ.results.length === ROUNDS && race.champ.results.every((r) => r.pos === 1)) tick('clean-sweep');
-  if (race.champ.results.length === ROUNDS) {
-    const champOrder = [...race.champ.names].map((name) => ({ name, pts: race.champ.points[name] })).sort((a, b) => b.pts - a.pts);
-    if (champOrder[0].name === 'YOU') tick('champion');
-  }
-}
-
-/** Championship table, best first. */
-export function championshipTable(champ) {
-  return champ.names.map((name) => ({ name, pts: champ.points[name], isPlayer: name === 'YOU' }))
-    .sort((a, b) => b.pts - a.pts);
+export function roundLabel(round) {
+  return CHAMPIONSHIP[round - 1].label;
 }

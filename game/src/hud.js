@@ -1,157 +1,220 @@
-// hud.js — everything the judge reads: POS tower, LAP + clock, SPEED +
-// GRAVITY FEED, brake-heat bar with the VENT/HOLD choice slip, elevation
-// ribbon, event telegraph with its counter, the race-director intent card,
-// and the counted manifest footer. HUD lives in the corners only — the
-// road is never covered.
-import { CANVAS_H, CANVAS_W, MANIFEST } from './config.js';
-import { elevationProfile } from './track.js';
-import { gravityFeed, kmh } from './physics.js';
+// COASTDOWN — hud.js
+// One job: every number and word the player (and the judge) reads. Text
+// sits on plates — parchment tiles and ink pills — never on the scene, and
+// never over the racing line. Numerals are the biggest text on the screen.
 
-function text(ctx, str, x, y, size, color, align, weight) {
-  ctx.font = `${weight || 800} ${size}px "Arial Black", Arial, sans-serif`;
+import { MANIFEST_LINE, FEATS } from './config.js';
+import { kmh, gravityFeedPercent, HEAT_RED } from './physics.js';
+import { elevationProfile } from './track.js';
+
+const INK = '#241a12';
+const PARCHMENT = '#f5efdd';
+const GOLD = '#e8b13c';
+const RED = '#c93b2e';
+const TEAL = '#1f7a6d';
+
+function plate(ctx, x, y, w, h, fill) {
+  ctx.fillStyle = fill || PARCHMENT;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(36,26,18,0.85)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+}
+
+function text(ctx, str, x, y, size, color, align, bold) {
+  ctx.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`;
   ctx.textAlign = align || 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = color;
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color || INK;
   ctx.fillText(str, x, y);
 }
 
-function panel(ctx, x, y, w, h, fill, alpha) {
-  ctx.globalAlpha = alpha === undefined ? 0.88 : alpha;
-  ctx.fillStyle = fill;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.stroke();
+function fmtTime(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds - m * 60;
+  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 }
 
-function fmtTime(t) {
-  if (!t || t <= 0) return '--:--.--';
-  const m = Math.floor(t / 60), s = t - m * 60;
-  return String(m).padStart(2, '0') + ':' + s.toFixed(2).padStart(5, '0');
-}
-
-/** POS tower, left edge: P1–P8 with gaps, player row highlighted. */
-export function drawPosTower(ctx, race) {
-  const rows = race.gaps.length ? race.gaps : [];
-  panel(ctx, 16, 120, 210, 30 + rows.length * 26, '#14100c', 0.82);
-  text(ctx, 'POS', 30, 128, 16, '#ffd94a');
-  rows.forEach((row, i) => {
-    const y = 152 + i * 26;
-    const isPlayer = row.driver === race.player;
-    if (isPlayer) { ctx.fillStyle = 'rgba(255,217,74,0.25)'; ctx.fillRect(20, y - 2, 202, 24); }
-    const name = isPlayer ? 'YOU' : race.rivals.find((r) => r.driver === row.driver).name;
-    text(ctx, 'P' + row.pos, 30, y, 15, isPlayer ? '#ffd94a' : '#ffffff');
-    text(ctx, name, 64, y, 12, isPlayer ? '#ffd94a' : '#e8e8e8');
-    text(ctx, row.pos === 1 ? 'LEAD' : '+' + row.gap.toFixed(1) + 's', 214, y, 12, '#b8b8b8', 'right');
+export function drawPosTower(ctx, race, x, y) {
+  const positions = race.positions.length ? race.positions : [{ rig: race.player, pos: 8, gap: 0 }];
+  const w = 196;
+  const h = 26 + positions.length * 24;
+  plate(ctx, x, y, w, h);
+  text(ctx, 'POS', x + 10, y + 14, 13, TEAL, 'left', true);
+  text(ctx, `${race.descent.name}`, x + w - 10, y + 14, 11, INK, 'right', true);
+  positions.forEach((p, i) => {
+    const name = p.rig === race.player ? 'YOU' : (p.rig.def ? p.rig.def.name : p.rig.name || 'RIVAL');
+    const rowY = y + 26 + i * 24 + 12;
+    const isYou = p.rig === race.player;
+    if (isYou) {
+      ctx.fillStyle = GOLD;
+      ctx.fillRect(x + 2, rowY - 11, w - 4, 22);
+    }
+    text(ctx, `P${p.pos}`, x + 10, rowY, 14, isYou ? INK : '#5a4a38', 'left', true);
+    text(ctx, name, x + 44, rowY, 11, INK, 'left', isYou);
+    if (i > 0) text(ctx, `+${p.gap.toFixed(1)}s`, x + w - 8, rowY, 11, '#5a4a38', 'right');
   });
 }
 
-/** LAP + race clock, top centre. */
-export function drawLapClock(ctx, race) {
-  panel(ctx, CANVAS_W / 2 - 170, 14, 340, 56, '#14100c', 0.82);
-  text(ctx, 'LAP ' + Math.min(race.player.lap, 3) + '/3', CANVAS_W / 2 - 150, 24, 26, '#ffffff');
-  text(ctx, fmtTime(race.time), CANVAS_W / 2 + 20, 26, 22, '#7ae0ff');
-  text(ctx, 'BEST ' + fmtTime(race.player.bestLap) + '  LAST ' + fmtTime(race.player.lastLap), CANVAS_W / 2, 52, 12, '#b8b8b8', 'center');
+export function drawLapBar(ctx, race, width) {
+  const w = 340;
+  const x = width / 2 - w / 2;
+  plate(ctx, x, 12, w, 44);
+  text(ctx, `LAP ${Math.min(race.lap, 3)}/3`, x + 14, 34, 22, INK, 'left', true);
+  text(ctx, fmtTime(race.raceTime), x + w / 2, 34, 18, TEAL, 'center', true);
+  text(ctx, `BEST ${race.bestLap ? fmtTime(race.bestLap) : '--:--.-'}`, x + w - 14, 34, 13, '#5a4a38', 'right', true);
 }
 
-/** Elevation ribbon + minimap, top right: the track shape you remember. */
-export function drawElevation(ctx, race) {
-  const profile = elevationProfile(race.track, 90);
-  const x0 = CANVAS_W - 250, y0 = 20, w = 230, h = 64;
-  panel(ctx, x0 - 8, y0 - 6, w + 16, h + 26, '#14100c', 0.82);
-  const min = Math.min(...profile), max = Math.max(...profile);
-  ctx.strokeStyle = '#ffd94a'; ctx.lineWidth = 3; ctx.beginPath();
-  profile.forEach((v, i) => {
-    const x = x0 + (i / (profile.length - 1)) * w;
-    const y = y0 + h - ((v - min) / Math.max(1, max - min)) * h;
-    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-  });
-  ctx.stroke();
-  // Player dot on the ribbon.
-  const frac = ((race.player.z % race.track.total) + race.track.total) % race.track.total / race.track.total;
-  const px = x0 + frac * w;
-  const py = y0 + h - ((profile[Math.floor(frac * (profile.length - 1))] - min) / Math.max(1, max - min)) * h;
-  ctx.fillStyle = '#ff5a2e'; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
-  text(ctx, race.track.def.name + ' · ' + race.track.def.corner, x0, y0 + h + 6, 12, '#ffffff');
-}
-
-/** Big speed readout + GRAVITY FEED, bottom right. */
-export function drawSpeed(ctx, race) {
+export function drawSpeed(ctx, race, width, height, lift) {
   const p = race.player;
-  panel(ctx, CANVAS_W - 250, CANVAS_H - 128, 234, 112, '#14100c', 0.82);
-  text(ctx, String(kmh(p.speed)), CANVAS_W - 236, CANVAS_H - 122, 56, '#ffffff');
-  text(ctx, 'KM/H', CANVAS_W - 96, CANVAS_H - 96, 20, '#b8b8b8');
-  const feed = gravityFeed(race.track, p.z);
-  text(ctx, 'GRAVITY FEED +' + feed + '%', CANVAS_W - 236, CANVAS_H - 58, 18, feed > 50 ? '#7dff8a' : '#ffd94a');
-  text(ctx, 'NO ENGINE · SLOPE IS THE MOTOR', CANVAS_W - 236, CANVAS_H - 34, 11, '#b8b8b8');
+  const w = 260;
+  const h = 92;
+  const x = width - w - 16;
+  const y = height - h - 16 - (lift || 0);
+  plate(ctx, x, y, w, h);
+  text(ctx, `${kmh(p.speed)}`, x + 16, y + 34, 52, INK, 'left', true);
+  text(ctx, 'KM/H', x + w - 16, y + 30, 16, '#5a4a38', 'right', true);
+  const feed = gravityFeedPercent(race.track.segments[Math.floor(p.z / 25) % race.track.segments.length].slope);
+  text(ctx, `GRAVITY FEED +${feed}%`, x + 16, y + 72, 15, TEAL, 'left', true);
+  text(ctx, `HEAT ${Math.round(p.heat)}°`, x + w - 16, y + 72, 15, p.heat > HEAT_RED ? RED : '#5a4a38', 'right', true);
 }
 
-/** Brake-heat bar, bottom left, with the VENT vs HOLD choice slip at scarcity. */
-export function drawHeat(ctx, race) {
+export function drawHeatBar(ctx, race, width, height, lift) {
   const p = race.player;
-  const heatPct = Math.min(1, p.heat / 750);
-  panel(ctx, 16, CANVAS_H - 128, 300, 112, '#14100c', 0.82);
-  text(ctx, 'BRAKE HEAT', 30, CANVAS_H - 120, 16, '#ffffff');
-  const barX = 30, barY = CANVAS_H - 94, barW = 272, barH = 20;
-  ctx.fillStyle = '#2a2a30'; ctx.fillRect(barX, barY, barW, barH);
-  const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-  grad.addColorStop(0, '#2e9ec3'); grad.addColorStop(0.55, '#ffd94a'); grad.addColorStop(1, '#ff3a1e');
-  ctx.fillStyle = grad; ctx.fillRect(barX, barY, barW * heatPct, barH);
+  const w = 300;
+  const h = 64;
+  const x = 16;
+  const y = height - h - 16 - (lift || 0);
+  plate(ctx, x, y, w, h);
+  text(ctx, 'BRAKE HEAT', x + 12, y + 15, 13, INK, 'left', true);
+  const barX = x + 12;
+  const barY = y + 30;
+  const barW = w - 24;
+  ctx.fillStyle = '#d8d2c4';
+  ctx.fillRect(barX, barY, barW, 14);
+  const frac = Math.max(0, Math.min(1, (p.heat - 20) / 780));
+  const heatColor = p.heat > HEAT_RED ? RED : p.heat > 500 ? '#e07a2e' : GOLD;
+  ctx.fillStyle = heatColor;
+  ctx.fillRect(barX, barY, barW * frac, 14);
   // Fade line at 500°.
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(barX + barW * (500 / 750), barY - 3, 2, barH + 6);
-  text(ctx, Math.round(p.heat) + '°' + (p.heat > 500 ? ' — FADING!' : ' — COOL'), 30, CANVAS_H - 66, 16, p.heat > 500 ? '#ff6a4a' : '#7ae0ff');
-  // The two-use choice slip, printed at scarcity.
+  ctx.fillStyle = RED;
+  ctx.fillRect(barX + barW * ((500 - 20) / 780) - 1, barY - 3, 2, 20);
+  // The choice slip at scarcity: VENT vs HOLD, printed in plain words.
   if (p.heat > 420) {
-    text(ctx, 'VENT [Q]: −40° heat, −12 km/h', 30, CANVAS_H - 44, 12, '#7dff8a');
-    text(ctx, 'HOLD: fade risk ahead', 30, CANVAS_H - 26, 12, '#ff6a4a');
+    const slip = p.ventCooldown <= 0
+      ? 'VENT [Q]: SCRUB 12 KM/H · BRAKES −40°'
+      : 'HOLD: FADE RISK IN 2 CORNERS';
+    text(ctx, slip, x + 12, y + 54, 12, p.ventCooldown <= 0 ? TEAL : RED, 'left', true);
   } else {
-    text(ctx, 'VENT [Q] cools discs · HOLD keeps speed', 30, CANVAS_H - 40, 12, '#b8b8b8');
+    text(ctx, 'BRAKES COOL — SPEND HEAT FREELY', x + 12, y + 54, 12, '#5a4a38', 'left');
   }
 }
 
-/** Event telegraph banner, top centre under the lap bar: name + counter in words. */
-export function drawTelegraph(ctx, race) {
-  const t = race.telegraph;
-  if (!t) return;
-  const ev = t.event;
-  panel(ctx, CANVAS_W / 2 - 260, 78, 520, 54, '#3a1e00', 0.9);
-  text(ctx, '⚠ ' + ev.name, CANVAS_W / 2, 84, 22, '#ffd94a', 'center');
-  text(ctx, ev.counter, CANVAS_W / 2, 110, 15, '#ffffff', 'center');
-}
-
-/** Race-director intent card: next events in order with live numbers. */
-export function drawIntentCard(ctx, race) {
-  const upcoming = race.events.slice(race.eventIndex, race.eventIndex + 3);
-  // Gap to the car directly ahead of the player (not the leader's gap).
-  const myIdx = race.gaps.findIndex((row) => row.driver === race.player);
-  const gapAhead = myIdx > 0 ? Math.max(0, race.gaps[myIdx].gap - race.gaps[myIdx - 1].gap) : 0;
-  const hasShadow = race.shadowZ !== null;
-  panel(ctx, 16, 372, 230, 118 + (hasShadow ? 22 : 0), '#14100c', 0.82);
-  text(ctx, 'RACE DIRECTOR', 30, 380, 15, '#ffd94a');
-  text(ctx, 'GAP TO P' + Math.max(1, race.pos - 1) + ': ' + gapAhead.toFixed(1) + 's', 30, 404, 14, '#ffffff');
-  upcoming.forEach((ev, i) => {
-    text(ctx, '▸ ' + ev.name, 30, 426 + i * 20, 13, '#e8e8e8');
+export function drawElevationRibbon(ctx, race, width) {
+  const profile = elevationProfile(race.track);
+  const w = 220;
+  const h = 56;
+  const x = width - w - 16;
+  const y = 12;
+  plate(ctx, x, y, w, h);
+  const min = Math.min(...profile);
+  const max = Math.max(...profile);
+  ctx.beginPath();
+  ctx.moveTo(x + 8, y + h - 10);
+  profile.forEach((v, i) => {
+    const px = x + 8 + (i / (profile.length - 1)) * (w - 16);
+    const py = y + h - 10 - ((v - min) / (max - min || 1)) * (h - 22);
+    ctx.lineTo(px, py);
   });
-  if (hasShadow) {
-    const dist = Math.max(0, Math.round((race.player.z + (race.player.lap - 1) * race.track.total) - race.shadowZ));
-    text(ctx, 'SHADOW ' + dist + ' M', 30, 426 + upcoming.length * 20, 14, '#b48cff');
-  }
+  ctx.lineTo(x + w - 8, y + h - 10);
+  ctx.closePath();
+  ctx.fillStyle = '#8fb8dd';
+  ctx.fill();
+  // Player dot on the ribbon.
+  const lapPos = (race.player.z % race.track.lapLength) / race.track.lapLength;
+  const px = x + 8 + lapPos * (w - 16);
+  const py = y + h - 10 - ((profile[Math.floor(lapPos * (profile.length - 1))] - min) / (max - min || 1)) * (h - 22);
+  ctx.fillStyle = RED;
+  ctx.beginPath();
+  ctx.arc(px, py, 5, 0, Math.PI * 2);
+  ctx.fill();
+  text(ctx, 'ELEVATION', x + 10, y + 9, 10, '#5a4a38', 'left', true);
 }
 
-/** Counted manifest footer strip, on every staged frame. */
-export function drawManifest(ctx, y) {
-  panel(ctx, CANVAS_W / 2 - 330, y, 660, 34, '#14100c', 0.9);
-  text(ctx, MANIFEST, CANVAS_W / 2, y + 8, 17, '#ffd94a', 'center');
+export function drawEventBanner(ctx, race, width) {
+  const ev = race.activeEvent;
+  if (!ev) return;
+  const w = 560;
+  const x = width / 2 - w / 2;
+  const y = 64;
+  plate(ctx, x, y, w, 40, ev.id === 'shadow' ? '#3b2d5e' : PARCHMENT);
+  const color = ev.id === 'shadow' ? '#f5efdd' : INK;
+  text(ctx, `${ev.name} — ${ev.counter}`, x + w / 2, y + 14, 17, color, 'center', true);
+  text(ctx, ev.answer, x + w / 2, y + 31, 12, ev.id === 'shadow' ? GOLD : TEAL, 'center', true);
 }
 
-/** Full race HUD: corners only, road never covered. */
-export function drawHUD(ctx, race) {
-  drawPosTower(ctx, race);
-  drawLapClock(ctx, race);
-  drawElevation(ctx, race);
-  drawSpeed(ctx, race);
-  drawHeat(ctx, race);
-  drawTelegraph(ctx, race);
-  drawIntentCard(ctx, race);
+export function drawFloaters(ctx, race, width, height) {
+  // Max 3 world labels at once (label budget), topmost newest.
+  const shown = race.floaters.slice(-3);
+  shown.forEach((f, i) => {
+    const age = f.age / f.maxAge;
+    const alpha = age < 0.7 ? 1 : 1 - (age - 0.7) / 0.3;
+    const y = height * 0.42 + i * 30 - age * 26;
+    ctx.globalAlpha = alpha;
+    const color = f.kind === 'overtake' ? GOLD : f.kind === 'hit' || f.kind === 'warn' ? RED : f.kind === 'feat' ? TEAL : INK;
+    const size = f.kind === 'overtake' ? 30 : 22;
+    ctx.font = `bold ${size}px Arial, sans-serif`;
+    const tw = ctx.measureText(f.text).width;
+    ctx.fillStyle = 'rgba(245,239,221,0.92)';
+    ctx.fillRect(width / 2 - tw / 2 - 12, y - size * 0.62, tw + 24, size * 1.24);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(width / 2 - tw / 2 - 12, y - size * 0.62, tw + 24, size * 1.24);
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(f.text, width / 2, y);
+    ctx.globalAlpha = 1;
+  });
+}
+
+export function drawIntentCard(ctx, race, x, y) {
+  // Race-director intent card: the next events in order with live numbers.
+  const w = 250;
+  const upcoming = race.events.filter((e) => !e.done).slice(0, 3);
+  const h = 30 + upcoming.length * 22 + 24;
+  plate(ctx, x, y, w, h);
+  text(ctx, 'RACE DIRECTOR', x + 10, y + 15, 12, TEAL, 'left', true);
+  upcoming.forEach((e, i) => {
+    const dist = Math.max(0, Math.round((e.at - race.player.z) / 10) * 10);
+    text(ctx, `${e.name}`, x + 10, y + 38 + i * 22, 12, INK, 'left', true);
+    text(ctx, `IN ${dist} M`, x + w - 10, y + 38 + i * 22, 12, '#5a4a38', 'right', true);
+  });
+  const leader = race.positions[0];
+  const you = race.positions.find((p) => p.rig === race.player);
+  const gapLine = leader && you && leader.rig !== race.player
+    ? `GAP TO P1: ${you.gap.toFixed(1)}s`
+    : 'YOU LEAD — DEFEND IT';
+  text(ctx, gapLine, x + 10, y + h - 12, 12, INK, 'left', true);
+}
+
+export function drawManifestFooter(ctx, width, height) {
+  const h = 30;
+  ctx.fillStyle = 'rgba(36,26,18,0.92)';
+  ctx.fillRect(0, height - h, width, h);
+  ctx.fillStyle = GOLD;
+  ctx.font = 'bold 16px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(MANIFEST_LINE, width / 2, height - h / 2 + 1);
+}
+
+export function drawCountdown(ctx, race, width, height) {
+  const n = Math.ceil(race.countdown);
+  const label = race.countdown > 1 ? String(n) : race.countdown > 0 ? 'GO' : '';
+  if (!label) return;
+  ctx.fillStyle = 'rgba(36,26,18,0.45)';
+  ctx.fillRect(0, 0, width, height);
+  text(ctx, label, width / 2, height / 2 - 20, 140, GOLD, 'center', true);
+  text(ctx, 'NO ENGINES. GRAVITY ONLY.', width / 2, height / 2 + 70, 26, PARCHMENT, 'center', true);
 }

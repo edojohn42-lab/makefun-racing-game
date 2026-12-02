@@ -1,124 +1,241 @@
-// shots.js — the ?shot= director. Named scenes over ONE canonical staged run:
-// the same seed, the same championship state, so the contact sheet tells one
-// consistent story. Every scene plays the REAL simulation forward with an
-// autopilot, lets a real action land, freezes floaters mid-flight, then draws
-// ONE frame and never starts the loop. Nothing is painted on afterwards.
-import { STEP } from './config.js';
-import { segmentAt } from './track.js';
-import { cornerSpeed } from './physics.js';
-import { endRace, makeChampionship, makeFloater, makeRace, stepRace } from './race.js';
-import { standings } from './rivals.js';
-import { SCREEN_RACE, SCREEN_RESULTS } from './render.js';
+// COASTDOWN — shots.js
+// One job: the ?shot= director. Named scenes over ONE canonical seeded run
+// (seed 1): the director sets up the run with the game's own functions,
+// plays the real simulation, lets a real action land, freezes the floaters
+// at a chosen age, draws ONE frame and never starts the loop. Nothing is
+// painted on afterwards — every word on a screenshot is the game's own HUD.
 
-export const SHOT_SEED = 20261203;
+import { CHAMPIONSHIP, DESCENTS, RIGS } from './config.js';
+import { createRace, updateRace, pushFloater, finishRace } from './race.js';
+import { cornerLimitAt, nextCornerAt } from './track.js';
+import { mulberry32, hashSeed } from './rng.js';
 
-/** The autopilot: brake early for the corner ahead, hold the racing line, vent hot. */
-export function autopilot(race) {
-  const p = race.player;
-  const want = cornerSpeed(race.track, p.z + 500, race.stats);
-  const brake = p.speed > want * 1.15; // a skilled driver brakes late, not early
-  const ahead = segmentAt(race.track, p.z + 600);
-  const wantX = Math.max(-0.7, Math.min(0.7, -ahead.curve * 0.12));
-  const steer = Math.max(-1, Math.min(1, (wantX - p.x) * 2.2));
-  return { steer, brake, vent: p.heat > 560, parachute: false };
+export const SHOT_NAMES = ['cover', 'start', 'shadow', 'finish'];
+
+export function parseShot() {
+  const params = new URLSearchParams(window.location.search);
+  const shot = params.get('shot');
+  if (!SHOT_NAMES.includes(shot)) return null;
+  return { name: shot, seed: parseInt(params.get('seed') || '1', 10) };
 }
 
-/** Run the sim for `seconds` with the autopilot, or until `stopWhen` says stop. */
-function play(race, seconds, stopWhen) {
-  const steps = Math.round(seconds / STEP);
-  for (let i = 0; i < steps; i += 1) {
-    race.inputBrake = false;
-    const input = autopilot(race);
-    race.inputBrake = input.brake;
-    stepRace(race, input, STEP);
-    if (race.over) break;
-    if (stopWhen && stopWhen(race)) break;
+// Autopilot: drives like a decent human — brakes for corners, vents when
+// hot, steers for the racing line. The director and the playtest share it.
+// Braking is distance-based: it brakes when the stopping distance to the
+// next sharp corner runs out, not when it is already inside the corner.
+export function autopilotInput(race) {
+  const p = race.player;
+  const track = race.track;
+  const seg = track.segments[Math.floor(p.z / 25) % track.segments.length];
+  const input = { steer: 0, brake: 0, vent: false, chute: false };
+  const targetX = Math.max(-0.7, Math.min(0.7, -seg.curve * 0.12));
+  input.steer = Math.max(-1, Math.min(1, (targetX - p.x) * 2.4));
+  const decel = race.stats.brake * 1.5 * 0.9;
+  const ahead = nextCornerAt(track, p.z, 24);
+  if (ahead) {
+    const distTo = ahead.at - p.z;
+    const limitAhead = cornerLimitAt(track, ahead.at);
+    const stopDist = Math.max(0, (p.speed * p.speed - limitAhead * limitAhead) / (2 * decel));
+    if (distTo < stopDist + 20 && p.speed > limitAhead) {
+      input.brake = Math.min(1, (p.speed - limitAhead) / 12 + 0.45);
+    }
+  }
+  const limitHere = cornerLimitAt(track, p.z);
+  if (p.speed > limitHere * 1.12) input.brake = Math.max(input.brake, 0.7);
+  if (p.heat > 600 && p.ventCooldown <= 0) input.vent = true;
+  return input;
+}
+
+// Step a race forward in fixed ticks without rendering.
+export function simulateRace(race, ticks, driver) {
+  const dt = 1 / 60;
+  for (let i = 0; i < ticks && race.phase !== 'finished'; i++) {
+    updateRace(race, driver ? driver(race) : { steer: 0, brake: 0, vent: false, chute: false }, dt);
   }
   return race;
 }
 
-/** Put the player at a set position by nudging rival progress (real state, not
- *  paint): exactly wantPos-1 rivals ahead of the player, the rest behind. */
-function setPlayerPos(race, wantPos) {
-  const drivers = [race.player, ...race.rivals.map((r) => r.driver)];
-  const prog = (d) => (d.lap - 1) * race.track.total + d.z;
-  const pProg = prog(race.player);
-  const rivals = [...race.rivals.map((r) => r.driver)].sort((a, b) => prog(b) - prog(a));
-  rivals.forEach((d, i) => {
-    const target = i < wantPos - 1 ? pProg + 1200 + i * 600 : pProg - 400 - (i - (wantPos - 1)) * 300;
-    d.z += target - prog(d);
-    while (d.z >= race.track.total) { d.z -= race.track.total; d.lap += 1; }
-    while (d.z < 0) { d.z += race.track.total; d.lap -= 1; }
-    // The rivals ahead go three-wide into the hairpin: left and right of the line.
-    if (i < wantPos - 1) d.x = i === 0 ? -0.45 : 0.32;
-  });
-  race.gaps = standings(drivers, race.track);
-  race.pos = race.gaps.find((row) => row.driver === race.player).pos;
+function canonicalRig() {
+  return RIGS.find((r) => r.id === 'anvil');
 }
 
-/** Stage the named scene. Returns {screen, race, banner} for main.js to draw once. */
-export function stageShot(name) {
-  const champ = makeChampionship();
-  if (name === 'start') {
-    const race = makeRace(1, champ, SHOT_SEED);
-    race.countdown = 0; // lights green, "GO!" panel showing
-    race.player.speed = 700;
+function placeRival(race, idx, dz, x, speed, heat) {
+  // idx is the index into race.rivals (0-based); dz is metres ahead (+) or
+  // behind (−) the player.
+  const r = race.rivals[idx];
+  if (!r) return;
+  r.z = race.player.z + dz;
+  r.dist = r.z;
+  r.x = x;
+  r.speed = speed;
+  r.heat = heat;
+  return r;
+}
+
+export function setupShot(game, shotName, seed) {
+  const rng = mulberry32(hashSeed(`coastdown:${seed}`));
+  const rig = canonicalRig();
+  game.rigIndex = RIGS.indexOf(rig);
+  game.refits = [];
+  game.money = 240;
+  game.featsTicked = new Set(['wake', 'triple', 'shadow']);
+  game.results = [];
+
+  if (shotName === 'cover') {
+    // Lap 2/3, at the BRAKE OR BEACH hairpin, P3, discs glowing red.
+    const descent = DESCENTS.find((d) => d.id === 'summit');
+    const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
+    race.phase = 'racing';
+    race.countdown = 0;
+    const lapLen = race.track.lapLength;
+    const hairpinAt = 18 * 25; // section 3 of SUMMIT DROP
+    race.player.z = lapLen + hairpinAt - 40;
+    race.player.dist = race.player.z;
+    race.player.speed = 50;
+    race.player.heat = 620;
+    race.player.x = 0.35;
+    race.lap = 2;
+    race.lapStart = 38.4;
+    race.raceTime = 96.2;
+    race.bestLap = 47.8;
+    race.lastLap = 48.6;
+    // Keep the staged window free of event noise: only events more than
+    // 500 m down the road stay (the intent card still shows them); anything
+    // already passed would fire instantly in the played sim.
+    race.events = race.events.filter((e) => e.at > race.player.z + 500);
+    // The field around the player: P1 and P2 just ahead, P4 alongside behind.
+    placeRival(race, 0, 18, -0.3, 40, 480);
+    placeRival(race, 1, 4, 0.45, 40, 520);
+    placeRival(race, 2, -12, -0.5, 44, 300);
+    placeRival(race, 3, -70, 0.2, 43, 260);
+    placeRival(race, 4, -150, -0.5, 41, 200);
+    placeRival(race, 5, -240, 0.4, 40, 180);
+    placeRival(race, 6, -340, -0.2, 39, 150);
+    race.positions = [
+      { rig: race.rivals[0], pos: 1, gap: 0 },
+      { rig: race.rivals[1], pos: 2, gap: 0.4 },
+      { rig: race.player, pos: 3, gap: 0.9 },
+      { rig: race.rivals[2], pos: 4, gap: 1.6 },
+      { rig: race.rivals[3], pos: 5, gap: 2.4 },
+      { rig: race.rivals[4], pos: 6, gap: 3.1 },
+      { rig: race.rivals[5], pos: 7, gap: 4.2 },
+      { rig: race.rivals[6], pos: 8, gap: 5.0 },
+    ];
+    // Play the real sim 1.5 s: the player carries speed past P2 on the
+    // straight, then brakes late into the hairpin, discs cooking.
+    let tick = 0;
+    const driver = () => {
+      tick++;
+      return tick <= 45
+        ? { steer: 0.12, brake: 0.3, vent: false, chute: false }
+        : { steer: 0.12, brake: 0.8, vent: false, chute: false };
+    };
+    simulateRace(race, 90, driver);
+    pushFloater(race, 'GRAVITY FEED +14%', 'info');
+    race.floaters.forEach((f) => { f.age = 0.7; });
+    game.screen = 'race';
+    game.race = race;
+    game.staged = true;
+    return race;
+  }
+
+  if (shotName === 'start') {
+    // The grid on the summit ramp, lights about to go green.
+    const descent = DESCENTS.find((d) => d.id === 'summit');
+    const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
+    race.phase = 'countdown';
+    race.countdown = 0.45;
+    race.player.speed = 0;
+    race.player.x = 0;
     race.rivals.forEach((r, i) => {
-      r.driver.z = race.player.z + 1200 + i * 180;
-      r.driver.x = (i % 2 === 0 ? -0.5 : 0.5);
-      r.driver.speed = 650;
+      r.z = 14 + i * 4;
+      r.dist = r.z;
+      r.x = i % 2 === 0 ? -0.45 : 0.45;
+      r.speed = 0;
     });
-    race.gaps = standings([race.player, ...race.rivals.map((r) => r.driver)], race.track);
-    return { screen: SCREEN_RACE, race, banner: 'NO ENGINES. GRAVITY ONLY.' };
+    game.screen = 'race';
+    game.race = race;
+    game.staged = true;
+    return race;
   }
-  if (name === 'shadow') {
-    const race = makeRace(7, champ, SHOT_SEED);
-    play(race, 95, (r) => r.player.lap >= 3);
-    race.player.lap = 3;
-    race.shadowZ = (race.player.z + 2 * race.track.total) - 240;
-    race.player.heat = 480;
-    // One rival ahead in the dusk, so the chase reads as a race, not a solo run.
-    setPlayerPos(race, 2);
-    race.floaters.push(makeFloater('LAP 3/3 — LAST LIGHT BEND', 640, 300, '#ffd94a'));
-    race.gaps = standings([race.player, ...race.rivals.map((r) => r.driver)], race.track);
-    return { screen: SCREEN_RACE, race, banner: null };
+
+  if (shotName === 'shadow') {
+    // Round 7, lap 3/3, the terminator wall 240 m back, dusk light.
+    const descent = DESCENTS.find((d) => d.id === 'lastlight');
+    const race = createRace({ descent, round: 7, rig, refits: [], rng, money: 240 });
+    race.phase = 'racing';
+    race.countdown = 0;
+    const lapLen = race.track.lapLength;
+    race.player.z = 2 * lapLen + 900;
+    race.player.dist = race.player.z;
+    race.player.speed = 41;
+    race.player.heat = 520;
+    race.player.x = -0.2;
+    race.lap = 3;
+    race.lapStart = 96.0;
+    race.raceTime = 198.4;
+    race.bestLap = 46.2;
+    race.shadow.distance = 240;
+    // Only the shadow itself may fire in the staged window; the other
+    // events stay scheduled further down the road (or not at all). The
+    // announce fires 300 m ahead, so the margin is 400 m.
+    race.events = race.events.filter((e) => e.id === 'shadow' || e.at > race.player.z + 400);
+    placeRival(race, 0, 30, 0.3, 39, 500);
+    placeRival(race, 1, -25, -0.4, 40, 480);
+    placeRival(race, 2, -90, 0.4, 38, 300);
+    placeRival(race, 3, -170, -0.3, 37, 240);
+    placeRival(race, 4, -260, 0.5, 36, 200);
+    placeRival(race, 5, -350, -0.4, 35, 160);
+    placeRival(race, 6, -440, 0.2, 34, 120);
+    // Baseline positions from the staged placement, so the sim's first
+    // comparison is against the true staged field — no phantom overtake.
+    race.positions = [
+      { rig: race.rivals[0], pos: 1, gap: 0 },
+      { rig: race.player, pos: 2, gap: 0.7 },
+      { rig: race.rivals[1], pos: 3, gap: 1.4 },
+      { rig: race.rivals[2], pos: 4, gap: 2.6 },
+      { rig: race.rivals[3], pos: 5, gap: 3.8 },
+      { rig: race.rivals[4], pos: 6, gap: 5.0 },
+      { rig: race.rivals[5], pos: 7, gap: 6.2 },
+      { rig: race.rivals[6], pos: 8, gap: 7.4 },
+    ];
+    const driver = () => ({ steer: -0.1, brake: 0.2, vent: false, chute: false });
+    simulateRace(race, 60, driver);
+    // The shadow event itself fires in the played sim and prints its own
+    // floater; the director only freezes the floaters mid-flight.
+    race.floaters.forEach((f) => { f.age = 0.5; });
+    game.screen = 'race';
+    game.race = race;
+    game.staged = true;
+    return race;
   }
-  if (name === 'finish') {
-    // One canonical championship: run all 7 rounds for real, keep the best final.
-    let best = null;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const c = makeChampionship();
-      let last = null;
-      for (let round = 1; round <= 7; round += 1) {
-        const race = makeRace(round, c, SHOT_SEED + attempt * 17 + round);
-        play(race, 400, (r) => r.over);
-        if (!race.over) endRace(race, 'finish');
-        last = race;
-      }
-      if (!best || last.finalPos < best.finalPos) best = last;
-      if (best.finalPos <= 2) break;
+
+  // finish: simulate the whole championship with the autopilot (real races,
+  // real standings), then show the round-7 results screen.
+  const results = [];
+  for (let round = 1; round <= 7; round++) {
+    const meta = CHAMPIONSHIP[round - 1];
+    const descent = DESCENTS.find((d) => d.id === meta.descent);
+    const race = createRace({ descent, round, rig, refits: [], rng, money: 240 });
+    simulateRace(race, 60 * 60 * 6, autopilotInput);
+    if (race.phase !== 'finished') finishRace(race);
+    const playerPos = race.positions.find((p) => p.rig === race.player).pos;
+    results.push({
+      round,
+      playerPos,
+      grade: race.grade,
+      points: race.points,
+      order: race.positions.map((p) => (p.rig === race.player ? 'YOU' : p.rig.def.name)),
+    });
+    game.results = results;
+    if (round === 7) {
+      game.screen = 'results';
+      game.race = race;
+      // The results screen prints the campaign's feat total: merge the
+      // round's feats into the game's set (the live loop does this too).
+      race.featsTicked.forEach((f) => game.featsTicked.add(f));
     }
-    return { screen: SCREEN_RESULTS, race: best, banner: null };
   }
-  // Default: cover — BRAKE OR BEACH, lap 2/3, hairpin fight, discs glowing.
-  const race = makeRace(1, champ, SHOT_SEED);
-  play(race, 55, (r) => r.player.lap >= 2 && r.time > 30);
-  race.player.lap = 2;
-  setPlayerPos(race, 3);
-  race.player.heat = 640; // deep red, VENT/HOLD slip prints
-  race.player.speed = 4075; // 163 km/h at the rig's limit
-  race.inputBrake = true;
-  // The hairpin fight, frozen mid-action: smoke, sparks, three rigs wide.
-  race.rivals.forEach((r, i) => {
-    if (i < 2) { r.driver.x = i === 0 ? -0.55 : 0.6; r.driver.heat = 500 + i * 60; }
-  });
-  race.floaters.push(makeFloater('P3 → P2!', 640, 300, '#7dff8a'));
-  race.floaters.push(makeFloater('GRAVITY FEED +14%', 760, 340, '#ffd94a'));
-  race.floaters.push(makeFloater('WAKE +8 KM/H', 520, 380, '#7ae0ff'));
-  for (let i = 0; i < 10; i += 1) {
-    race.particles.push({ x: 560 + Math.random() * 160, y: 620 + Math.random() * 40, vx: (Math.random() - 0.5) * 60, vy: -50, age: 0.3, life: 0.9, kind: 'smoke', size: 18 });
-    race.particles.push({ x: 480 + Math.random() * 40, y: 600 + Math.random() * 30, vx: -120, vy: -80, age: 0.1, life: 0.5, kind: 'spark', size: 4 });
-  }
-  race.telegraph = { event: { name: 'BRAKE OR BEACH', counter: 'HAIRPIN IN 200 M — BRAKE EARLY' }, until: 1e9 };
-  return { screen: SCREEN_RACE, race, banner: null };
+  game.staged = true;
+  return game.race;
 }

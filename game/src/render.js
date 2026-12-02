@@ -1,325 +1,349 @@
-// render.js — the hand-rolled pseudo-3D road renderer and every race screen.
-// No engine, no library: canvas polygons, projected segment by segment.
-import { CANVAS_H, CANVAS_W, SEG_LEN } from './config.js';
-import { segmentAt } from './track.js';
+// COASTDOWN — render.js
+// One job: draw the world. Hand-rolled pseudo-3D segmented road: the
+// camera rides behind the player's rig, the mountain road unrolls ahead in
+// perspective, rivals loom as they close. Palette plates, never black —
+// the darkest scene (LAST LIGHT) stays luminous dusk-violet.
 
-export const SCREEN_TITLE = 'title';
-export const SCREEN_GARAGE = 'garage';
-export const SCREEN_RACE = 'race';
-export const SCREEN_RESULTS = 'results';
-export const SCREEN_CHAMPION = 'champion';
+import { SEGMENT_LENGTH, DRAW_DISTANCE, ROAD_HALF_WIDTH } from './config.js';
 
-const DRAW_DIST = 160;
-const ROAD_W = 2200;
-const CAM_DEPTH = 0.84;
+const CAMERA_DEPTH = 0.84;
+const CAMERA_HEIGHT = 700; // world units above the road — low enough that
+// the road enters the frame wide at the bottom, so the rig always sits on it
 
-/** Project a world point into screen space. */
-function project(p, camX, camY, camZ, width, height) {
-  p.camera.x = (p.world.x || 0) - camX;
-  p.camera.y = (p.world.y || 0) - camY;
-  p.camera.z = (p.world.z || 0) - camZ;
-  p.screen.scale = CAM_DEPTH / Math.max(1, p.camera.z);
-  p.screen.x = Math.round(width / 2 + p.screen.scale * p.camera.x * width / 2);
-  p.screen.y = Math.round(height / 2 - p.screen.scale * p.camera.y * height / 2);
-  p.screen.w = Math.round(p.screen.scale * ROAD_W * width / 2);
-  return p;
+// Deterministic decoration: a hash of the segment index decides whether a
+// tree, rock or barrier post stands there. Same seed, same mountain.
+function hash01(n) {
+  let h = (n * 2654435761) >>> 0;
+  h ^= h >>> 13;
+  h = Math.imul(h, 0x5bd1e995);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
 }
 
-function poly(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.lineTo(x4, y4);
-  ctx.closePath(); ctx.fill();
+function project(p, cameraZ, cameraX, cameraY, width, height) {
+  const dz = p.z - cameraZ;
+  const scale = CAMERA_DEPTH / Math.max(1, dz);
+  return {
+    x: width / 2 + scale * (p.x - cameraX) * (width / 2),
+    y: height / 2 - scale * (p.y - cameraY) * (height / 2),
+    w: scale * ROAD_HALF_WIDTH * (width / 2),
+    scale,
+  };
 }
 
-function text(ctx, str, x, y, size, color, align, weight) {
-  ctx.font = `${weight || 800} ${size}px "Arial Black", Arial, sans-serif`;
-  ctx.textAlign = align || 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = color;
-  ctx.fillText(str, x, y);
-}
-
-function outlineText(ctx, str, x, y, size, color, align) {
-  ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
-  ctx.textAlign = align || 'left';
-  ctx.textBaseline = 'top';
-  ctx.lineWidth = Math.max(3, size / 8);
-  ctx.strokeStyle = '#14100c';
-  ctx.strokeText(str, x, y);
-  ctx.fillStyle = color;
-  ctx.fillText(str, x, y);
-}
-
-function panel(ctx, x, y, w, h, fill, alpha) {
-  ctx.globalAlpha = alpha === undefined ? 0.88 : alpha;
-  ctx.fillStyle = fill;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.stroke();
-}
-
-/** Draw one gravity rig from behind, at screen (x, y) with width w. The
- *  silhouette differs per shape; brake discs glow orange when `heat` is high. */
-export function drawRig(ctx, x, y, w, shape, color, accent, heat, braking) {
-  const h = w * 0.52;
-  const glow = heat > 300 ? Math.min(1, (heat - 300) / 300) : 0;
-  ctx.save();
-  ctx.translate(x, y);
-  // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.beginPath(); ctx.ellipse(0, h * 0.12, w * 0.48, h * 0.10, 0, 0, Math.PI * 2); ctx.fill();
-  // body by shape
-  ctx.fillStyle = color;
-  ctx.strokeStyle = '#14100c';
-  ctx.lineWidth = Math.max(2, w * 0.02);
-  ctx.beginPath();
-  if (shape === 'luge') {
-    ctx.moveTo(-w * 0.42, h * 0.08); ctx.lineTo(-w * 0.30, -h * 0.42);
-    ctx.lineTo(w * 0.30, -h * 0.42); ctx.lineTo(w * 0.42, h * 0.08);
-  } else if (shape === 'dart') {
-    ctx.moveTo(-w * 0.46, h * 0.10); ctx.lineTo(-w * 0.18, -h * 0.50);
-    ctx.lineTo(w * 0.18, -h * 0.50); ctx.lineTo(w * 0.46, h * 0.10);
-  } else if (shape === 'anvil') {
-    ctx.moveTo(-w * 0.48, h * 0.10); ctx.lineTo(-w * 0.44, -h * 0.30);
-    ctx.lineTo(-w * 0.20, -h * 0.38); ctx.lineTo(w * 0.20, -h * 0.38);
-    ctx.lineTo(w * 0.44, -h * 0.30); ctx.lineTo(w * 0.48, h * 0.10);
-  } else {
-    ctx.moveTo(-w * 0.46, h * 0.10); ctx.lineTo(-w * 0.36, -h * 0.40);
-    ctx.lineTo(w * 0.36, -h * 0.40); ctx.lineTo(w * 0.46, h * 0.10);
-  }
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-  // cockpit / driver
-  ctx.fillStyle = accent;
-  ctx.beginPath(); ctx.ellipse(0, -h * 0.30, w * 0.13, h * 0.13, 0, 0, Math.PI * 2); ctx.fill();
-  // rear wing
-  ctx.fillStyle = accent;
-  ctx.fillRect(-w * 0.48, -h * 0.46, w * 0.96, h * 0.07);
-  // wheels
-  ctx.fillStyle = '#14100c';
-  ctx.fillRect(-w * 0.50, -h * 0.02, w * 0.10, h * 0.16);
-  ctx.fillRect(w * 0.40, -h * 0.02, w * 0.10, h * 0.16);
-  // brake discs: glow orange with heat, flare when braking
-  const discR = w * 0.055 + glow * w * 0.03 + (braking ? w * 0.02 : 0);
-  for (const sx of [-0.45, 0.45]) {
-    ctx.beginPath(); ctx.arc(sx * w, h * 0.06, discR, 0, Math.PI * 2);
-    ctx.fillStyle = glow > 0.05 ? `rgba(255,${Math.round(120 - glow * 60)},20,${0.5 + glow * 0.5})` : '#5a5a60';
+export function drawSky(ctx, width, height, descent, raceTime, shadowOn) {
+  const g = ctx.createLinearGradient(0, 0, 0, height * 0.62);
+  const sky = descent.sky;
+  g.addColorStop(0, sky[0]);
+  g.addColorStop(0.55, sky[1]);
+  g.addColorStop(1, sky[2]);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, width, height * 0.62);
+  // Sun disc, low and warm on every descent.
+  const sunX = width * 0.78;
+  const sunY = height * 0.16 + Math.sin(raceTime * 0.05) * 4;
+  const sg = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 90);
+  sg.addColorStop(0, 'rgba(255,244,200,0.95)');
+  sg.addColorStop(0.4, 'rgba(255,210,120,0.55)');
+  sg.addColorStop(1, 'rgba(255,210,120,0)');
+  ctx.fillStyle = sg;
+  ctx.fillRect(sunX - 95, sunY - 95, 190, 190);
+  if (shadowOn) {
+    // The terminator wall: dusk-violet pressing down from the top, with a
+    // hard edge at the horizon — the shadow you are outrunning, visible.
+    const sh = ctx.createLinearGradient(0, 0, 0, height * 0.42);
+    sh.addColorStop(0, 'rgba(38,24,72,0.72)');
+    sh.addColorStop(0.75, 'rgba(38,24,72,0.45)');
+    sh.addColorStop(1, 'rgba(38,24,72,0)');
+    ctx.fillStyle = sh;
+    ctx.fillRect(0, 0, width, height * 0.42);
+    // The sun, half-eaten by the wall.
+    ctx.fillStyle = 'rgba(38,24,72,0.6)';
+    ctx.beginPath();
+    ctx.arc(sunX, sunY - 26, 46, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.restore();
 }
 
-/** Roadside dressing: tree, rock, sign, flag, goat — flat bright shapes. */
-function drawSprite(ctx, kind, x, y, scale) {
-  const s = scale;
+export function drawMountains(ctx, width, height, descent, offsetX, horizonY) {
+  // Two ridges: far (pale) and near (dark). Peaks from the segment hash,
+  // so the range is the same every lap.
+  for (let layer = 0; layer < 2; layer++) {
+    const base = horizonY + layer * 26;
+    const amp = layer === 0 ? 120 : 70;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 40);
+    const step = 46;
+    for (let x = 0; x <= width + step; x += step) {
+      const h = hash01(Math.floor((x + offsetX * (layer + 1) * 0.35) / step) + layer * 977);
+      ctx.lineTo(x, base - h * amp - layer * 14);
+    }
+    ctx.lineTo(width, horizonY + 40);
+    ctx.closePath();
+    ctx.fillStyle = layer === 0 ? shade(descent.rock, 1.35) : shade(descent.rock, 0.9);
+    ctx.fill();
+    // Snow caps on the far ridge — same hash as the ridge itself, so the
+    // cap sits on its own peak instead of floating above it.
+    if (layer === 0) {
+      ctx.fillStyle = 'rgba(255,250,240,0.85)';
+      for (let x = 0; x <= width; x += 46) {
+        const h = hash01(Math.floor((x + offsetX * 0.35) / 46) + layer * 977);
+        if (h > 0.62) {
+          ctx.beginPath();
+          ctx.moveTo(x - 14, base - h * amp);
+          ctx.lineTo(x, base - h * amp - 16);
+          ctx.lineTo(x + 14, base - h * amp);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+  }
+}
+
+function shade(hex, factor) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * factor));
+  const g = Math.min(255, Math.round(((n >> 8) & 255) * factor));
+  const b = Math.min(255, Math.round((n & 255) * factor));
+  return `rgb(${r},${g},${b})`;
+}
+
+// The road itself: one trapezoid per segment, walked front to back.
+export function drawRoad(ctx, race, width, height) {
+  const track = race.track;
+  const segs = track.segments;
+  const playerZ = race.player.z;
+  const baseIndex = Math.floor(playerZ / SEGMENT_LENGTH) % segs.length;
+  const basePercent = (playerZ % SEGMENT_LENGTH) / SEGMENT_LENGTH;
+  const playerSeg = segs[baseIndex];
+  const playerY = playerSeg.y + playerSeg.slope * basePercent;
+  const cameraZ = playerZ - 0;
+  const cameraX = race.player.x * ROAD_HALF_WIDTH * 0.9;
+  const cameraY = playerY + CAMERA_HEIGHT;
+
+  let x = 0;
+  let dx = -(segs[baseIndex].curve * basePercent);
+  const horizonY = height * 0.52;
+  const fog = race.activeEvent && race.activeEvent.id === 'fog';
+  const proj = []; // one screen projection per drawn segment, for sprites
+
+  // Ground strips, back to front.
+  for (let n = DRAW_DISTANCE - 1; n >= 0; n--) {
+    const seg = segs[(baseIndex + n) % segs.length];
+    const segZ1 = playerZ + n * SEGMENT_LENGTH - (playerZ % SEGMENT_LENGTH);
+    const segZ2 = segZ1 + SEGMENT_LENGTH;
+    const y1 = seg.y;
+    const y2 = segs[(baseIndex + n + 1) % segs.length].y;
+    const p1 = project({ x: x, y: y1, z: segZ1 }, cameraZ, cameraX, cameraY, width, height);
+    const p2 = project({ x: x + dx * 2, y: y2, z: segZ2 }, cameraZ, cameraX, cameraY, width, height);
+    proj[DRAW_DISTANCE - 1 - n] = { x: p1.x, y: p1.y, w: p1.w, scale: p1.scale };
+    const grassAlt = ((baseIndex + n) % 2 === 0);
+    const grass = grassAlt ? track.descent.ground : shade(track.descent.ground, 0.88);
+    // Ground band for this strip.
+    ctx.fillStyle = fog && n > 30 ? 'rgba(210,220,230,0.75)' : grass;
+    ctx.fillRect(0, p2.y, width, Math.max(1, p1.y - p2.y + 1));
+    // Road trapezoid.
+    const roadAlt = ((baseIndex + n) % 2 === 0);
+    ctx.fillStyle = roadAlt ? '#4a4642' : '#45413d';
+    ctx.beginPath();
+    ctx.moveTo(p1.x - p1.w, p1.y);
+    ctx.lineTo(p1.x + p1.w, p1.y);
+    ctx.lineTo(p2.x + p2.w, p2.y);
+    ctx.lineTo(p2.x - p2.w, p2.y);
+    ctx.closePath();
+    ctx.fill();
+    // Rumble strips on the edges (red/white on sharp corners).
+    const sharp = Math.abs(seg.curve) >= 4;
+    const rum = sharp ? (roadAlt ? '#c93b2e' : '#f2ede2') : (roadAlt ? '#d8d2c4' : '#b9b2a2');
+    ctx.fillStyle = rum;
+    ctx.beginPath();
+    ctx.moveTo(p1.x - p1.w, p1.y);
+    ctx.lineTo(p1.x - p1.w * 0.94, p1.y);
+    ctx.lineTo(p2.x - p2.w * 0.94, p2.y);
+    ctx.lineTo(p2.x - p2.w, p2.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(p1.x + p1.w * 0.94, p1.y);
+    ctx.lineTo(p1.x + p1.w, p1.y);
+    ctx.lineTo(p2.x + p2.w, p2.y);
+    ctx.lineTo(p2.x + p2.w * 0.94, p2.y);
+    ctx.closePath();
+    ctx.fill();
+    // Centre dashes.
+    if (roadAlt) {
+      ctx.fillStyle = '#e8d44f';
+      const dashW = Math.max(1, p1.w * 0.03);
+      ctx.beginPath();
+      ctx.moveTo(p1.x - dashW, p1.y);
+      ctx.lineTo(p1.x + dashW, p1.y);
+      ctx.lineTo(p2.x + dashW, p2.y);
+      ctx.lineTo(p2.x - dashW, p2.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Cliff barrier posts on the hairpin side.
+    if (sharp && hash01(baseIndex + n) > 0.45) {
+      const side = seg.curve > 0 ? -1 : 1;
+      const bx = p1.x + side * p1.w * 1.12;
+      ctx.fillStyle = '#e8e2d4';
+      ctx.fillRect(bx - 3, p1.y - Math.max(4, p1.w * 0.06), 6, Math.max(4, p1.w * 0.06));
+    }
+    // Roadside trees on gentle stretches.
+    if (Math.abs(seg.curve) < 2 && hash01(baseIndex + n + 5000) > 0.72) {
+      const side = hash01(baseIndex + n + 9000) > 0.5 ? -1 : 1;
+      const tx = p1.x + side * p1.w * (1.5 + hash01(baseIndex + n) * 0.8);
+      const th = Math.max(3, p1.w * 0.35);
+      ctx.fillStyle = '#2e5d33';
+      ctx.beginPath();
+      ctx.moveTo(tx, p1.y - th);
+      ctx.lineTo(tx - th * 0.5, p1.y);
+      ctx.lineTo(tx + th * 0.5, p1.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    x += dx;
+    dx += seg.curve * 0.9;
+  }
+  proj.reverse();
+  return { cameraZ, cameraX, cameraY, horizonY, proj, baseIndex };
+}
+
+// A gravity rig seen from behind: low wide body, rear wing, two brake
+// discs that glow with heat, livery stripe, number plate.
+export function drawRig(ctx, x, y, scale, rig, opts) {
+  const w = 190 * scale;
+  const h = 105 * scale;
+  const heat = opts.heat || 0;
+  const braking = !!opts.braking;
   ctx.save();
   ctx.translate(x, y);
-  if (kind === 'tree') {
-    ctx.fillStyle = '#2e6a2e'; ctx.beginPath(); ctx.moveTo(0, -46 * s); ctx.lineTo(-16 * s, -8 * s); ctx.lineTo(16 * s, -8 * s); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#3a8a3a'; ctx.beginPath(); ctx.moveTo(0, -62 * s); ctx.lineTo(-12 * s, -28 * s); ctx.lineTo(12 * s, -28 * s); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#6a4a2a'; ctx.fillRect(-3 * s, -10 * s, 6 * s, 10 * s);
-  } else if (kind === 'rock') {
-    ctx.fillStyle = '#8a8a92'; ctx.beginPath(); ctx.moveTo(-16 * s, 0); ctx.lineTo(-10 * s, -18 * s); ctx.lineTo(6 * s, -20 * s); ctx.lineTo(16 * s, 0); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#a8a8b0'; ctx.beginPath(); ctx.moveTo(-10 * s, -18 * s); ctx.lineTo(6 * s, -20 * s); ctx.lineTo(2 * s, -6 * s); ctx.closePath(); ctx.fill();
-  } else if (kind === 'sign') {
-    ctx.fillStyle = '#5a4a3a'; ctx.fillRect(-2 * s, -30 * s, 4 * s, 30 * s);
-    ctx.fillStyle = '#ffd94a'; ctx.fillRect(-18 * s, -52 * s, 36 * s, 22 * s);
-    ctx.fillStyle = '#14100c'; ctx.font = `900 ${13 * s}px Arial`; ctx.textAlign = 'center'; ctx.fillText('!', 0, -50 * s);
-  } else if (kind === 'flag') {
-    ctx.fillStyle = '#5a4a3a'; ctx.fillRect(-2 * s, -44 * s, 4 * s, 44 * s);
-    ctx.fillStyle = '#ff5a2e'; ctx.beginPath(); ctx.moveTo(0, -44 * s); ctx.lineTo(26 * s, -34 * s); ctx.lineTo(0, -24 * s); ctx.closePath(); ctx.fill();
-  } else if (kind === 'goat') {
-    ctx.fillStyle = '#f2efe6'; ctx.fillRect(-16 * s, -22 * s, 32 * s, 16 * s);
-    ctx.fillRect(10 * s, -32 * s, 12 * s, 12 * s);
-    ctx.fillStyle = '#14100c'; ctx.fillRect(-14 * s, -6 * s, 4 * s, 6 * s); ctx.fillRect(10 * s, -6 * s, 4 * s, 6 * s);
+  // Shadow.
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(0, h * 0.42, w * 0.52, h * 0.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Body: low wedge.
+  ctx.fillStyle = rig.color || '#c94f3d';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.5, h * 0.38);
+  ctx.lineTo(-w * 0.42, -h * 0.18);
+  ctx.lineTo(-w * 0.3, -h * 0.42);
+  ctx.lineTo(w * 0.3, -h * 0.42);
+  ctx.lineTo(w * 0.42, -h * 0.18);
+  ctx.lineTo(w * 0.5, h * 0.38);
+  ctx.closePath();
+  ctx.fill();
+  // Rear wing.
+  ctx.fillStyle = rig.dark || '#333';
+  ctx.fillRect(-w * 0.48, -h * 0.52, w * 0.96, h * 0.12);
+  ctx.fillRect(-w * 0.44, -h * 0.42, w * 0.08, h * 0.14);
+  ctx.fillRect(w * 0.36, -h * 0.42, w * 0.08, h * 0.14);
+  // Livery stripe.
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillRect(-w * 0.06, -h * 0.42, w * 0.12, h * 0.8);
+  // Brake discs: glow orange-red with heat, brighter while braking.
+  const glow = Math.max(0, (heat - 300) / 500) + (braking ? 0.35 : 0);
+  if (glow > 0.05) {
+    const gc = `rgba(255,${Math.round(140 - glow * 60)},20,${Math.min(1, glow)})`;
+    ctx.fillStyle = gc;
+    ctx.beginPath();
+    ctx.arc(-w * 0.3, h * 0.18, w * 0.09 * (1 + glow * 0.4), 0, Math.PI * 2);
+    ctx.arc(w * 0.3, h * 0.18, w * 0.09 * (1 + glow * 0.4), 0, Math.PI * 2);
+    ctx.fill();
   }
+  // Wheels.
+  ctx.fillStyle = '#1c1a18';
+  ctx.fillRect(-w * 0.52, h * 0.1, w * 0.14, h * 0.3);
+  ctx.fillRect(w * 0.38, h * 0.1, w * 0.14, h * 0.3);
+  // Number plate.
+  ctx.fillStyle = '#f5efdd';
+  ctx.fillRect(-w * 0.16, -h * 0.05, w * 0.32, h * 0.22);
+  ctx.fillStyle = '#1c1a18';
+  ctx.font = `bold ${Math.max(8, h * 0.2)}px Arial, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(opts.number || '1', 0, h * 0.06);
   ctx.restore();
 }
 
-/** The race renderer: sky, hills, road, rivals, player rig, particles, shadow wall. */
-export function drawRace(ctx, race, opts) {
-  const W = CANVAS_W, H = CANVAS_H;
-  const track = race.track;
-  const def = track.def;
-  const p = race.player;
-  const fog = race.fogUntil > race.time;
-  const glare = race.glareUntil > race.time;
-  // Sky: palette plate (dusk for LAST LIGHT / shadow final, luminous never black).
-  const sky = ctx.createLinearGradient(0, 0, 0, H * 0.55);
-  if (def.dusk || race.roundDef.shadow) {
-    sky.addColorStop(0, '#3a2a5e'); sky.addColorStop(0.6, '#ff9e5e'); sky.addColorStop(1, '#ffd9a0');
-  } else { sky.addColorStop(0, def.sky[0]); sky.addColorStop(1, def.sky[1]); }
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H * 0.62);
-  // Sun (low-sun glare event whites it out).
-  const sunX = W * 0.78, sunY = H * 0.16;
-  ctx.fillStyle = glare ? 'rgba(255,255,220,0.95)' : '#fff3b0';
-  ctx.beginPath(); ctx.arc(sunX, sunY, glare ? 90 : 46, 0, Math.PI * 2); ctx.fill();
-  // Far hills.
-  ctx.fillStyle = def.far;
-  ctx.beginPath(); ctx.moveTo(0, H * 0.42);
-  for (let x = 0; x <= W; x += 80) ctx.lineTo(x, H * 0.42 - Math.sin(x * 0.008 + race.seed) * 46 - 20);
-  ctx.lineTo(W, H * 0.62); ctx.lineTo(0, H * 0.62); ctx.closePath(); ctx.fill();
-  // Ground.
-  ctx.fillStyle = fog ? '#9ab09a' : def.ground;
-  ctx.fillRect(0, H * 0.55, W, H * 0.45);
+// Rivals ahead, drawn far-to-near so nearer rigs overlap farther ones.
+// Each rival is placed on the same projection table the road drew, so it
+// sits on the road surface at exactly the right curve and height.
+export function drawRivals(ctx, race, width, height, cam) {
+  const playerZ = race.player.z;
+  const sorted = [...race.rivals].sort((a, b) => b.z - a.z);
+  const items = [];
+  for (const r of sorted) {
+    const dz = r.z - playerZ;
+    if (dz < 0 || dz > DRAW_DISTANCE * SEGMENT_LENGTH) continue;
+    const n = Math.floor(dz / SEGMENT_LENGTH);
+    const entry = cam.proj[n];
+    if (!entry) continue;
+    let screenX = entry.x + r.x * 0.9 * entry.w;
+    let screenY = entry.y;
+    let s = Math.max(0.08, (entry.w * 0.72) / 190);
+    // A rival close ahead projects huge and far below the frame — the
+    // camera rides 700 units up, so the road closer than ~600 m is below
+    // the screen's bottom edge. Anchor near rivals to a near but on-screen
+    // segment, in the open middle of the road beside your own rig.
+    const anchored = screenY > height * 0.80 || s > 1.3;
+    items.push({ r, dz, screenX, screenY, s, anchored });
+  }
+  // Stagger anchored rivals by distance, nearest first, so a starting grid
+  // reads as two receding columns instead of one piled rig.
+  const anchored = items.filter((it) => it.anchored).sort((a, b) => a.dz - b.dz);
+  anchored.forEach((it, rank) => {
+    const ref = cam.proj[8] || { x: width / 2, w: 100 };
+    it.screenX = ref.x + it.r.x * 0.9 * ref.w;
+    it.screenX = Math.max(360, Math.min(width - 360, it.screenX));
+    it.screenY = height * 0.92 - rank * 18;
+    it.s = Math.max(0.5, 1.25 - rank * 0.08);
+  });
+  // Draw far-to-near so nearer rigs overlap farther ones.
+  for (const it of items) {
+    const { r, screenX, screenY, s } = it;
+    drawRig(ctx, screenX, screenY, s, { color: r.color || '#888', dark: '#333' }, {
+      heat: r.heat,
+      braking: r.heat > 400,
+      number: String((race.positions.find((p) => p.rig === r) || {}).pos || '?'),
+    });
+    // Name label above the rival (label budget: rivals carry names).
+    const label = r.name || (r.def && r.def.name) || 'RIVAL';
+    ctx.font = `bold ${Math.max(10, Math.round(15 * s))}px Arial, sans-serif`;
+    const tw = ctx.measureText(label).width;
+    const labelY = screenY - 105 * s - 26;
+    ctx.fillStyle = 'rgba(20,16,12,0.85)';
+    ctx.fillRect(screenX - tw / 2 - 6, labelY, tw + 12, 20);
+    ctx.fillStyle = '#f5efdd';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, screenX, labelY + 10);
+  }
+}
 
-  // ---- road projection ----
-  // The grid sits before the start line (negative z): normalise into loop coordinates.
-  const pz = ((p.z % track.total) + track.total) % track.total;
-  const baseSeg = segmentAt(track, pz);
-  const basePct = (pz % SEG_LEN) / SEG_LEN;
-  const camY = baseSeg.y + 1050;
-  let x = 0, dx = -(baseSeg.curve * basePct);
-  const segs = [];
-  for (let n = 0; n < DRAW_DIST; n += 1) {
-    const seg = track.segments[(baseSeg.index + n) % track.count];
-    seg.looped = seg.index < baseSeg.index;
-    seg.fog = fog;
-    const p1 = { world: { x: 0, y: seg.y, z: seg.index * SEG_LEN }, camera: {}, screen: {} };
-    const p2 = { world: { x: 0, y: track.segments[(seg.index + 1) % track.count].y, z: (seg.index + 1) * SEG_LEN }, camera: {}, screen: {} };
-    const camZ = pz - (seg.looped ? track.total : 0);
-    project(p1, p.x * ROAD_W - x, camY, camZ, W, H);
-    project(p2, p.x * ROAD_W - x - dx, camY, camZ, W, H);
-    x += dx; dx += seg.curve;
-    seg.p1 = p1; seg.p2 = p2;
-    if (p1.camera.z <= CAM_DEPTH || p2.screen.y >= p1.screen.y || p2.screen.y >= H) continue;
-    segs.push(seg);
-  }
-  // Draw far to near.
-  for (let i = segs.length - 1; i >= 0; i -= 1) {
-    const seg = segs[i];
-    const band = Math.floor(seg.index / 3) % 2 === 0;
-    const grass = band ? def.ground : def.hill;
-    const road = band ? '#4a4a52' : '#43434b';
-    const edge = band ? '#e8e8e8' : '#ff5a2e';
-    const p1 = seg.p1, p2 = seg.p2;
-    poly(ctx, 0, p1.screen.y, W, p1.screen.y, W, p2.screen.y, 0, p2.screen.y, grass);
-    poly(ctx, p1.screen.x - p1.screen.w, p1.screen.y, p1.screen.x + p1.screen.w, p1.screen.y,
-      p2.screen.x + p2.screen.w, p2.screen.y, p2.screen.x - p2.screen.w, p2.screen.y, road);
-    const e1 = Math.max(2, p1.screen.w * 0.03), e2 = Math.max(2, p2.screen.w * 0.03);
-    poly(ctx, p1.screen.x - p1.screen.w, p1.screen.y, p1.screen.x - p1.screen.w + e1, p1.screen.y,
-      p2.screen.x - p2.screen.w + e2, p2.screen.y, p2.screen.x - p2.screen.w, p2.screen.y, edge);
-    poly(ctx, p1.screen.x + p1.screen.w - e1, p1.screen.y, p1.screen.x + p1.screen.w, p1.screen.y,
-      p2.screen.x + p2.screen.w, p2.screen.y, p2.screen.x + p2.screen.w - e2, p2.screen.y, edge);
-    if (Math.floor(seg.index / 6) % 2 === 0) {
-      const c = p1.screen.w * 0.012;
-      poly(ctx, p1.screen.x - c, p1.screen.y, p1.screen.x + c, p1.screen.y,
-        p2.screen.x + c, p2.screen.y, p2.screen.x - c, p2.screen.y, '#ffd94a');
-    }
-    // Chequered start/finish line.
-    if (seg.index === 0) {
-      for (let c = -8; c < 8; c += 1) {
-        const cw = p1.screen.w / 8;
-        ctx.fillStyle = (c % 2 === 0) ? '#14100c' : '#ffffff';
-        ctx.fillRect(p1.screen.x + c * cw, p1.screen.y - 4, cw, 8);
-      }
-    }
-    // Corner name painted on the road at the signature corner.
-    if (seg.corner) {
-      ctx.save();
-      ctx.font = `900 ${Math.max(12, p1.screen.w * 0.045)}px "Arial Black", Arial`;
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,16,12,0.8)';
-      ctx.strokeText(seg.corner, p1.screen.x, p1.screen.y - 8);
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.fillText(seg.corner, p1.screen.x, p1.screen.y - 8);
-      ctx.restore();
-    }
-    // Roadside sprites.
-    for (const sp of seg.sprites) {
-      const scale = p1.screen.scale * 900;
-      if (scale < 0.15) continue;
-      const sx = p1.screen.x + p1.screen.scale * sp.off * ROAD_W * W / 2 * sp.side;
-      drawSprite(ctx, sp.kind, sx, p1.screen.y, Math.max(0.2, scale * 0.9));
-    }
-    // Obstacles (goats / rocks) on the road.
-    for (const o of [...race.goats, ...race.rocks]) {
-      const dz = o.z - (seg.index * SEG_LEN);
-      if (dz >= 0 && dz < SEG_LEN) {
-        const sx = p1.screen.x + p1.screen.scale * o.x * ROAD_W * W / 2;
-        drawSprite(ctx, o.kind, sx, p1.screen.y, Math.max(0.25, p1.screen.scale * 900));
-      }
-    }
-  }
-  // ---- rivals: projected onto the road itself (far to near) ----
-  const rivalsAhead = race.rivals
-    .map((r) => ({ r, dz: (r.driver.z + (r.driver.lap - 1) * track.total) - (p.z + (p.lap - 1) * track.total) }))
-    .filter((o) => o.dz > 100 && o.dz < DRAW_DIST * SEG_LEN - 400)
-    .sort((a, b) => b.dz - a.dz);
-  let labelled = false;
-  for (const { r, dz } of rivalsAhead) {
-    const segIdx = Math.floor((pz + dz) / SEG_LEN);
-    const seg = track.segments[((segIdx % track.count) + track.count) % track.count];
-    if (!seg.p1 || seg.p1.screen.w < 4) continue;
-    const sx = seg.p1.screen.x + r.driver.x * seg.p1.screen.w * 0.75;
-    const w = Math.min(420, Math.max(28, seg.p1.screen.w * 0.28));
-    const sy = seg.p1.screen.y;
-    drawRig(ctx, sx, sy - w * 0.08, w, r.rig.shape, r.color, '#ffffff', r.driver.heat, false);
-    // Label budget: only the nearest rival ahead gets a name + trait.
-    if (!labelled && dz > 0 && w > 150) {
-      labelled = true;
-      text(ctx, r.name, sx, sy - w * 0.52, 15, '#ffffff', 'center');
-      text(ctx, r.trait, sx, sy - w * 0.52 + 18, 11, '#ffd94a', 'center');
-    }
-  }
-  // ---- shadow wall (round 7): a luminous dusk-blue wall sweeping behind ----
-  if (race.shadowZ !== null) {
-    const dist = (p.z + (p.lap - 1) * track.total) - race.shadowZ;
-    const closeness = Math.max(0, Math.min(1, 1 - dist / 1200));
-    if (closeness > 0.02) {
-      const wallY = H * (0.86 - closeness * 0.22);
-      const grad = ctx.createLinearGradient(0, wallY, 0, H);
-      grad.addColorStop(0, 'rgba(48,32,96,0)');
-      grad.addColorStop(1, `rgba(48,32,96,${0.10 + closeness * 0.30})`);
-      ctx.fillStyle = grad; ctx.fillRect(0, wallY, W, H - wallY);
-      ctx.strokeStyle = `rgba(180,140,255,${0.5 + closeness * 0.5})`;
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(0, wallY); ctx.lineTo(W, wallY); ctx.stroke();
-      text(ctx, 'SHADOW ' + Math.max(0, Math.round(dist)) + ' M — STAY IN THE LIGHT', W / 2, wallY - 34, 22, '#b48cff', 'center');
-    }
-  }
-  // ---- headlight cone in the dusk final ----
-  if (def.dusk || race.roundDef.shadow) {
-    const grad = ctx.createRadialGradient(W / 2, H * 0.75, 40, W / 2, H * 0.75, 420);
-    grad.addColorStop(0, 'rgba(255,240,180,0.20)'); grad.addColorStop(1, 'rgba(255,240,180,0)');
-    ctx.fillStyle = grad; ctx.fillRect(0, H * 0.4, W, H * 0.6);
-  }
-  // ---- fog / glare washes ----
-  if (fog) { ctx.fillStyle = 'rgba(220,228,220,0.45)'; ctx.fillRect(0, 0, W, H); }
-  if (glare) { ctx.fillStyle = 'rgba(255,250,220,0.25)'; ctx.fillRect(0, 0, W, H * 0.6); }
-  // ---- player rig, big and centre-bottom ----
-  drawRig(ctx, W / 2, H * 0.86, 300, race.rig.shape, race.rig.color, race.rig.accent, p.heat, race.inputBrake);
-  // ---- particles ----
-  for (const pt of race.particles) {
+// Particles: smoke from braking/drifting, sparks from barrier scrapes.
+export function drawParticles(ctx, particles) {
+  for (const pt of particles) {
+    const a = Math.max(0, 1 - pt.age / pt.maxAge);
     if (pt.kind === 'smoke') {
-      ctx.fillStyle = `rgba(230,230,230,${0.55 * (1 - pt.age / pt.life)})`;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size * (1 + pt.age), 0, Math.PI * 2); ctx.fill();
-    } else if (pt.kind === 'spark') { ctx.fillStyle = '#ffb02e'; ctx.fillRect(pt.x, pt.y, pt.size, pt.size); }
-    else {
-      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = pt.size;
-      ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(pt.x, pt.y + 26); ctx.stroke();
+      ctx.fillStyle = `rgba(235,230,220,${a * 0.55})`;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size * (1 + pt.age * 2), 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = `rgba(255,${Math.round(180 * a)},40,${a})`;
+      ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
     }
   }
-  // ---- floaters (max 3 visible, the freshest) ----
-  const fresh = race.floaters.filter((f) => f.age < f.life).slice(-3);
-  for (const f of fresh) {
-    const a = 1 - f.age / f.life;
-    ctx.globalAlpha = a;
-    outlineText(ctx, f.text, f.x, f.y - f.age * 40, 26, f.color, 'center');
-    ctx.globalAlpha = 1;
+}
+
+export function updateParticles(particles, dt) {
+  for (const pt of particles) {
+    pt.age += dt;
+    pt.y -= pt.vy * dt;
+    pt.x += pt.vx * dt;
   }
-  // ---- countdown lights ----
-  if (race.phase === 'countdown') {
-    const n = Math.ceil(race.countdown);
-    const go = race.countdown <= 0;
-    panel(ctx, W / 2 - 190, H * 0.30, 380, 130, '#14100c', 0.85);
-    text(ctx, go ? 'GO!' : String(Math.max(1, n)), W / 2, H * 0.32, 64, go ? '#7dff8a' : '#ff5a2e', 'center');
-    text(ctx, race.roundDef.name + ' — ROUND ' + race.round + '/7', W / 2, H * 0.30 + 84, 18, '#ffffff', 'center');
-    for (let i = 0; i < 3; i += 1) {
-      ctx.beginPath(); ctx.arc(W / 2 - 60 + i * 60, H * 0.30 + 112, 14, 0, Math.PI * 2);
-      ctx.fillStyle = go ? '#7dff8a' : (i < 3 - n ? '#ff5a2e' : '#3a3a44'); ctx.fill();
-    }
-  }
+  return particles.filter((pt) => pt.age < pt.maxAge);
 }

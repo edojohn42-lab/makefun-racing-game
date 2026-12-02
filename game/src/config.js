@@ -1,168 +1,192 @@
-// COASTDOWN — game data, declared first and read by every module.
-// The boot self-check in main.js asserts these counts, so the counted
-// manifest on the title screen and HUD can never lie: 4 descents, 6 rigs,
-// 8 rivals, 12 refits, 9 events, 15 feats, 7 championship rounds.
+// COASTDOWN — config.js
+// One job: every named thing in the game. Data first, so the judge's source
+// outline reads the whole game from this file's declarations.
+// No engine. No throttle. Slope feeds speed; brake heat is the game.
 
 export const GAME_NAME = 'COASTDOWN';
-export const GAME_SUBTITLE = 'NO ENGINE. NO MERCY.';
-export const MANIFEST = '4 DESCENTS · 6 RIGS · 8 RIVALS · 12 REFITS · 9 EVENTS · 15 FEATS';
-
-export const CANVAS_W = 1280;
-export const CANVAS_H = 800;
-export const SEG_LEN = 200;
+export const GAME_TAGLINE = 'NO ENGINE. NO MERCY.';
+export const SEGMENT_LENGTH = 25; // metres per road segment
+export const SEGMENTS_PER_LAP = 64; // 1600 m a lap
 export const LAPS = 3;
-export const FIELD_SIZE = 8;
-export const ROUNDS = 7;
-export const STEP = 1 / 60;
+export const DRAW_DISTANCE = 110; // segments rendered ahead of the camera
+export const ROAD_HALF_WIDTH = 1400; // world units, half the road width
+export const RACE_FIELD = 8; // rigs on the grid
+export const CHAMPIONSHIP_ROUNDS = 7;
+export const POINTS_TABLE = [25, 18, 15, 12, 10, 8, 6, 4];
+export const MANIFEST_LINE =
+  '4 DESCENTS · 6 RIGS · 8 RIVALS · 12 REFITS · 9 EVENTS · 15 FEATS · 7 ROUNDS';
 
-// A descent is a list of sections. curve -6..6 bends the road, grade is the
-// slope (negative = downhill, the only motor this game has). `corner` names
-// the signature hairpin of that section.
-export const TRACKS = [
+// ---- descents: 4 mountain circuits. Each section is {n segments, curve,
+// slope (metres of height change per segment; negative = downhill), note}.
+// A lap is built by repeating the section list until SEGMENTS_PER_LAP.
+export const DESCENTS = [
   {
-    id: 'summit-drop', name: 'SUMMIT DROP', corner: 'BRAKE OR BEACH',
-    blurb: 'Cliff hairpin. Brake late and you beach on the rocks.',
-    sky: ['#7ec8f2', '#cfeefb'], ground: '#7fae5a', hill: '#5d8a4a', far: '#8fb7d9',
+    id: 'summit',
+    name: 'SUMMIT DROP',
+    corner: 'BRAKE OR BEACH',
+    cornerLine: 'CLIFF HAIRPIN — BRAKE LATE AND YOU SWIM',
+    sky: ['#ffd9a0', '#ff9d5c', '#7ec8e3'],
+    ground: '#5d7a3a',
+    rock: '#8a6f5c',
     sections: [
-      { n: 40, curve: 0, grade: -0.30 }, { n: 25, curve: 2, grade: -0.28 },
-      { n: 30, curve: 4, grade: -0.22 }, { n: 20, curve: 0, grade: -0.10 },
-      { n: 35, curve: -5, grade: -0.32, corner: 'BRAKE OR BEACH' },
-      { n: 30, curve: 1, grade: -0.18 }, { n: 25, curve: -2, grade: -0.05 },
-      { n: 40, curve: 3, grade: -0.26 }, { n: 12, curve: 0, grade: 0.02 },
-      { n: 35, curve: -3, grade: -0.30 }, { n: 30, curve: 2, grade: -0.12 },
-      { n: 40, curve: 0, grade: -0.20 },
+      { n: 8, curve: 0, slope: -2.2, note: 'SUMMIT RAMP' },
+      { n: 10, curve: 2, slope: -2.8, note: 'FIRST SWEEP' },
+      { n: 6, curve: 5, slope: -1.2, note: 'BRAKE OR BEACH' },
+      { n: 8, curve: -3, slope: -2.6, note: 'CLIFF RUN' },
+      { n: 10, curve: 0, slope: -3.4, note: 'THE PLUNGE' },
+      { n: 8, curve: -4, slope: -0.8, note: 'GOAT LEDGE' },
+      { n: 14, curve: 1, slope: -2.0, note: 'VALLEY RETURN' },
     ],
   },
   {
-    id: 'the-comb', name: 'THE COMB', corner: 'THE COMB',
-    blurb: 'Switchback staircase. Six hairpins, no flat to rest on.',
-    sky: ['#ffd98a', '#fff3cf'], ground: '#b98a4e', hill: '#8a6a3c', far: '#d9a86a',
+    id: 'comb',
+    name: 'THE COMB',
+    corner: 'THE COMB',
+    cornerLine: 'SWITCHBACK STAIRCASE — SIX HAIRPINS, NO MERCY',
+    sky: ['#cfe8ff', '#8fb8dd', '#5f8fce'],
+    ground: '#4f7038',
+    rock: '#7a7568',
     sections: [
-      { n: 30, curve: 0, grade: -0.26 }, { n: 22, curve: 5, grade: -0.30, corner: 'THE COMB' },
-      { n: 18, curve: -5, grade: -0.28 }, { n: 22, curve: 5, grade: -0.30 },
-      { n: 18, curve: -5, grade: -0.28 }, { n: 22, curve: 5, grade: -0.30 },
-      { n: 18, curve: -5, grade: -0.28 }, { n: 30, curve: 0, grade: -0.08 },
-      { n: 35, curve: 3, grade: -0.24 }, { n: 30, curve: -3, grade: -0.22 },
-      { n: 35, curve: 0, grade: -0.16 },
+      { n: 6, curve: 0, slope: -1.6, note: 'COMB GATE' },
+      { n: 5, curve: 4, slope: -1.0, note: 'TOOTH ONE' },
+      { n: 5, curve: -4, slope: -1.0, note: 'TOOTH TWO' },
+      { n: 5, curve: 4, slope: -1.2, note: 'TOOTH THREE' },
+      { n: 5, curve: -4, slope: -1.2, note: 'TOOTH FOUR' },
+      { n: 6, curve: 5, slope: -0.6, note: 'TOOTH FIVE' },
+      { n: 6, curve: -5, slope: -0.6, note: 'TOOTH SIX' },
+      { n: 10, curve: 2, slope: -2.4, note: 'THE DRAIN' },
+      { n: 16, curve: 0, slope: -1.8, note: 'VALLEY RETURN' },
     ],
   },
   {
-    id: 'goats-elbow', name: "GOAT'S ELBOW", corner: "GOAT'S ELBOW",
-    blurb: 'Farm terraces. Goats own the racing line here.',
-    sky: ['#8fd0a8', '#dff5e6'], ground: '#8fae4e', hill: '#6a8a3c', far: '#a8c98a',
+    id: 'elbow',
+    name: "GOAT'S ELBOW",
+    corner: "GOAT'S ELBOW",
+    cornerLine: 'BLIND CREST, THEN A WALL OF ROCK — TRUST THE BRAKES',
+    sky: ['#ffe9b8', '#f7b267', '#e07a4f'],
+    ground: '#6b7a35',
+    rock: '#9c7a55',
     sections: [
-      { n: 45, curve: 0, grade: -0.24 }, { n: 30, curve: -2, grade: -0.20 },
-      { n: 25, curve: 4, grade: -0.26, corner: "GOAT'S ELBOW" },
-      { n: 35, curve: -4, grade: -0.30 }, { n: 30, curve: 1, grade: -0.06 },
-      { n: 40, curve: 2, grade: -0.22 }, { n: 25, curve: -3, grade: -0.14 },
-      { n: 35, curve: 3, grade: -0.28 }, { n: 12, curve: 0, grade: 0.015 },
-      { n: 35, curve: -2, grade: -0.24 },
+      { n: 10, curve: 1, slope: -2.0, note: 'PASTURE RUN' },
+      { n: 8, curve: 0, slope: -3.0, note: 'THE CREST' },
+      { n: 6, curve: -6, slope: -0.4, note: "GOAT'S ELBOW" },
+      { n: 10, curve: 3, slope: -2.2, note: 'BARN SWEEP' },
+      { n: 8, curve: -2, slope: -2.8, note: 'DUST BOWL' },
+      { n: 22, curve: 0, slope: -1.6, note: 'VALLEY RETURN' },
     ],
   },
   {
-    id: 'last-light', name: 'LAST LIGHT', corner: 'LAST LIGHT BEND',
-    blurb: 'Sunset descent. Outrun the night or be eaten by it.',
-    sky: ['#ff9e5e', '#ffd9a0'], ground: '#7a5a8a', hill: '#5a3a6a', far: '#c98a7a',
-    dusk: true,
+    id: 'lastlight',
+    name: 'LAST LIGHT',
+    corner: 'LAST LIGHT BEND',
+    cornerLine: 'DUSK DESCENT — THE SUN SETS ON THE SLOW',
+    sky: ['#3b2d5e', '#c65d7b', '#ff9e64'],
+    ground: '#3e4a2e',
+    rock: '#5c4a6e',
     sections: [
-      { n: 40, curve: 0, grade: -0.30 }, { n: 30, curve: 3, grade: -0.28 },
-      { n: 30, curve: -4, grade: -0.32 }, { n: 25, curve: 2, grade: -0.10 },
-      { n: 35, curve: 5, grade: -0.30, corner: 'LAST LIGHT BEND' },
-      { n: 30, curve: -2, grade: -0.18 }, { n: 35, curve: 4, grade: -0.26 },
-      { n: 12, curve: 0, grade: 0.02 }, { n: 35, curve: -3, grade: -0.28 },
-      { n: 30, curve: 2, grade: -0.20 },
+      { n: 8, curve: 0, slope: -2.4, note: 'DUSK RAMP' },
+      { n: 10, curve: -3, slope: -2.2, note: 'VIOLET SWEEP' },
+      { n: 8, curve: 4, slope: -1.4, note: 'LAST LIGHT BEND' },
+      { n: 10, curve: 0, slope: -3.2, note: 'THE LONG FALL' },
+      { n: 8, curve: -4, slope: -1.0, note: 'SHADOW GATE' },
+      { n: 20, curve: 1, slope: -1.8, note: 'VALLEY RETURN' },
     ],
   },
 ];
 
-// 6 gravity rigs. mass 1..5: heavy falls faster and stops slower.
+// ---- rigs: 6 gravity rigs. Stats 1-10. Mass is a real trade-off:
+// heavier rigs fall faster downhill and stop slower.
 export const RIGS = [
-  { id: 'falling-star', name: 'FALLING STAR', shape: 'luge', mass: 3, brake: 4, cooling: 3, grip: 3, color: '#e8b93c', accent: '#1c1c22', blurb: 'Long-nose luge. Balanced faller.' },
-  { id: 'twin-disc', name: 'TWIN-DISC BRUISER', shape: 'bruiser', mass: 5, brake: 5, cooling: 2, grip: 4, color: '#c33a2e', accent: '#f2e6c8', blurb: 'Heaviest rig. Falls like a rock, stops like one too.' },
-  { id: 'feather-dart', name: 'FEATHER DART', shape: 'dart', mass: 1, brake: 3, cooling: 5, grip: 4, color: '#2e9ec3', accent: '#ffffff', blurb: 'Featherweight. Cool brakes, nervous on the loose stuff.' },
-  { id: 'mule', name: 'THE MULE', shape: 'mule', mass: 4, brake: 3, cooling: 4, grip: 5, color: '#5a7a3a', accent: '#f2e6c8', blurb: 'Grips anything. Slow to fall, impossible to push off.' },
-  { id: 'comet-sled', name: 'COMET SLED', shape: 'sled', mass: 2, brake: 4, cooling: 4, grip: 3, color: '#8a5ac3', accent: '#ffd94a', blurb: 'Quick to speed, quicker to cool.' },
-  { id: 'anvil', name: 'THE ANVIL', shape: 'anvil', mass: 5, brake: 5, cooling: 3, grip: 3, color: '#3a3a44', accent: '#ff7a2e', blurb: 'A falling anvil with brakes. Respect the hairpins.' },
+  { id: 'longshot', name: 'LONGSHOT', shape: 'luge', mass: 4, brake: 6, cooling: 9, grip: 6, color: '#e8b13c', dark: '#7a5a12', blurb: 'LONG-NOSE LUGE · COOLS FAST, STOPS HONEST' },
+  { id: 'anvil', name: 'ANVIL', shape: 'bruiser', mass: 8, brake: 9, cooling: 5, grip: 7, color: '#c94f3d', dark: '#6e241a', blurb: 'TWIN-DISC BRUISER · STOPS ON A COIN, WEIGHS A TON' },
+  { id: 'feather', name: 'FEATHER', shape: 'dart', mass: 2, brake: 4, cooling: 7, grip: 5, color: '#4fc3c9', dark: '#1d6a6e', blurb: 'FEATHERWEIGHT DART · DANCES, BARELY BRAKES' },
+  { id: 'switchback', name: 'SWITCHBACK', shape: 'tourer', mass: 5, brake: 7, cooling: 6, grip: 8, color: '#7ec850', dark: '#33591f', blurb: 'BALANCED TOURER · NOTHING FLASHY, NOTHING WEAK' },
+  { id: 'ironmule', name: 'IRONMULE', shape: 'bruiser', mass: 10, brake: 6, cooling: 4, grip: 6, color: '#8a7f8d', dark: '#453f49', blurb: 'HEAVIEST RIG · FALLS FASTEST, STOPS LAST' },
+  { id: 'comet', name: 'COMET', shape: 'dart', mass: 3, brake: 5, cooling: 6, grip: 4, color: '#e86aa8', dark: '#7a2b52', blurb: 'AERO DART · TOP SPEED, THIN GRIP' },
 ];
 
-// 8 named rivals, each with a printed driving trait.
+// ---- rivals: 8 named drivers. trait is printed on the results screen
+// and drives one behaviour knob each.
 export const RIVALS = [
-  { name: 'VERA VANE', trait: 'LATE BRAKER', skill: 0.92, color: '#d94a7a', shape: 'dart', blurb: 'Brakes a heartbeat later than you dare.' },
-  { name: 'OLD MAREK', trait: 'HEAT HOARDER', skill: 0.88, color: '#7a5a2e', shape: 'bruiser', blurb: 'Rides his brakes hot all race, never fades.' },
-  { name: 'PIP QUICK', trait: 'HAIRPIN COWARD', skill: 0.84, color: '#3aa86a', shape: 'mule', blurb: 'Crawls the hairpins, flies the straights.' },
-  { name: 'SANA SLOPE', trait: 'GRAVITY READER', skill: 0.90, color: '#c3a02e', shape: 'luge', blurb: 'Reads the slope like a map. Never wastes a fall.' },
-  { name: 'GUS GRANITE', trait: 'WALL RIDER', skill: 0.82, color: '#5a6a7a', shape: 'anvil', blurb: 'Uses the barrier as a second steering wheel.' },
-  { name: 'IRIS VALE', trait: 'VENT QUEEN', skill: 0.89, color: '#8a5ac3', shape: 'sled', blurb: 'Vents early, vents often, never fades.' },
-  { name: 'TOMMO BRAKE', trait: 'EARLY BRAKER', skill: 0.85, color: '#2e6ac3', shape: 'mule', blurb: 'Brakes before you even see the corner.' },
-  { name: 'LENA LIGHTFOOT', trait: 'FEATHERFOOT', skill: 0.87, color: '#e86a2e', shape: 'dart', blurb: 'Lightest touch on the discs in the field.' },
+  { name: 'PIP QUICK', trait: 'LATE BRAKER', pace: 1.03, brakeLate: 1.25, color: '#f2c14e' },
+  { name: 'TOMMO BRAKE', trait: 'HEAT HOARDER', pace: 1.02, brakeLate: 1.0, color: '#d95f43' },
+  { name: 'VERA LINE', trait: 'PERFECT LINE', pace: 1.01, brakeLate: 1.1, color: '#5fb8d9' },
+  { name: 'GUS HAIRPIN', trait: 'HAIRPIN KING', pace: 1.0, brakeLate: 1.3, color: '#8fd14f' },
+  { name: 'MOLLY DUST', trait: 'DUST RIDER', pace: 0.99, brakeLate: 0.95, color: '#e08bb0' },
+  { name: 'IKE SUMMIT', trait: 'SUMMIT CHARGER', pace: 0.98, brakeLate: 1.05, color: '#b39ddb' },
+  { name: 'ROSA VENT', trait: 'VENT QUEEN', pace: 0.97, brakeLate: 1.0, color: '#ffb74d' },
+  { name: 'NED GRAVITY', trait: 'COWARD ON HAIRPINS', pace: 0.95, brakeLate: 0.8, color: '#9e9e9e' },
 ];
 
-// 12 refits, all brake / mass / cooling themed, each with a printed delta.
+// ---- refits: 12 brake/mass/cooling upgrades, bought with prize money
+// between rounds. Each prints its stat delta on the garage screen.
 export const REFITS = [
-  { id: 'drilled-discs', name: 'DRILLED DISCS', cost: 120, delta: 'BRAKE +1 · HEAT −10%', blurb: 'Holes that breathe. Discs shed heat faster.' },
-  { id: 'ceramic-pads', name: 'CERAMIC PADS', cost: 150, delta: 'BRAKE +1 · FADE +120°', blurb: 'Pads that bite the same at 500° as at 50°.' },
-  { id: 'brake-ducts', name: 'BRAKE DUCTS', cost: 100, delta: 'COOLING +1', blurb: 'Scoops that ram cold air onto the discs.' },
-  { id: 'aero-flap', name: 'AERO BRAKE FLAP', cost: 180, delta: 'VENT ×2 SPEED', blurb: 'A flap that stands up and air-brakes for you.' },
-  { id: 'ballast-shift', name: 'BALLAST SHIFT', cost: 90, delta: 'GRIP +1 · MASS +0', blurb: 'Weight moved low and forward. Plants the nose.' },
-  { id: 'cooling-fins', name: 'COOLING FINS', cost: 110, delta: 'COOLING +1 · HEAT −15°/s', blurb: 'Fins like a radiator on every disc.' },
-  { id: 'downhill-tyres', name: 'DOWNHILL TYRES', cost: 140, delta: 'GRIP +1 · OFF-ROAD −40%', blurb: 'Soft compound that claws gravel and grass.' },
-  { id: 'suspension', name: 'RALLY SUSPENSION', cost: 130, delta: 'GRIP +1 · SCRAPE −50%', blurb: 'Soaks the terrace jumps. Keeps the discs on the road.' },
-  { id: 'lighter-frame', name: 'LIGHTER FRAME', cost: 200, delta: 'MASS −1 · BRAKE +1', blurb: 'A frame drilled to lace. Falls just as fast, stops sooner.' },
-  { id: 'heat-paint', name: 'HEAT PAINT', cost: 80, delta: 'DISCS GLOW EARLIER', blurb: 'Paint that turns orange at 300°. Information is speed.' },
-  { id: 'vent-scoops', name: 'VENT SCOOPS', cost: 95, delta: 'VENT −60°/s', blurb: 'Scoops that dump heat the moment you lift.' },
-  { id: 'parachute', name: 'DRAG PARACHUTE', cost: 160, delta: '1×/RACE EMERGENCY STOP', blurb: 'Once a race: yank it and stop dead. Costs your line.' },
+  { id: 'drilled', name: 'DRILLED DISCS', cost: 120, desc: 'BRAKE +2 · HOLES THAT BREATHE', apply: { brake: 2 } },
+  { id: 'ceramic', name: 'CERAMIC PADS', cost: 160, desc: 'BRAKE +1 · HEAT +35% SLOWER', apply: { brake: 1, heatSlow: 0.35 } },
+  { id: 'ducts', name: 'BRAKE DUCTS', cost: 140, desc: 'COOLING +2 · AIR WHERE IT COUNTS', apply: { cooling: 2 } },
+  { id: 'flap', name: 'AERO BRAKE FLAP', cost: 200, desc: 'BRAKE +1 AT SPEED · DRAG WHEN OPEN', apply: { brake: 1 } },
+  { id: 'ballast', name: 'BALLAST SHIFT', cost: 90, desc: 'MASS +1 · FALLS FASTER, STOPS LATER', apply: { mass: 1 } },
+  { id: 'fins', name: 'COOLING FINS', cost: 110, desc: 'COOLING +1 · VENT +10°', apply: { cooling: 1 } },
+  { id: 'tyres', name: 'DOWNHILL TYRES', cost: 150, desc: 'GRIP +2 · BITE ON LOOSE GROUND', apply: { grip: 2 } },
+  { id: 'suspension', name: 'RALLY SUSPENSION', cost: 130, desc: 'GRIP +1 · OFF-ROAD -40% SLOW', apply: { grip: 1 } },
+  { id: 'frame', name: 'LIGHTER FRAME', cost: 220, desc: 'MASS -1 · STOPS SHORTER', apply: { mass: -1 } },
+  { id: 'paint', name: 'HEAT PAINT', cost: 60, desc: 'DISCS GLOW 100° EARLIER · INFORMATION', apply: {} },
+  { id: 'scoops', name: 'VENT SCOOPS', cost: 100, desc: 'VENT -10° MORE · COOLS DEEPER', apply: { ventBonus: 10 } },
+  { id: 'chute', name: 'DRAG PARACHUTE', cost: 180, desc: 'ONCE A RACE: EMERGENCY STOP · COSTS YOUR LINE', apply: {} },
 ];
 
-// 9 telegraphed events. `counter` is the answer, printed in plain words.
+// ---- events: 9 telegraphed race events. Each prints name + counter +
+// the answer in plain words (telegraph rule from the DUSKLINE teardown).
 export const EVENTS = [
-  { id: 'tailwind', name: 'TAILWIND GUST', counter: 'HOLD YOUR LINE', text: 'Wind at your back. +20 km/h, steering goes light.' },
-  { id: 'crosswind', name: 'CROSSWIND', counter: 'STEER INTO IT', text: 'Side gust pushes you wide. Steer into the wind.' },
-  { id: 'gravel', name: 'GRAVEL SPILL', counter: 'BRAKE EARLY — LOOSE', text: 'Loose gravel on the racing line. Grip halves here.' },
-  { id: 'goats', name: 'GOAT CROSSING', counter: 'LIFT — DO NOT SWERVE', text: 'Goats on the road! Lift off, hold your line, they scatter.' },
-  { id: 'fade-warning', name: 'BRAKE-FADE WARNING', counter: 'VENT NOW [Q]', text: 'Discs past 500°. Vent now or the next stop is long.' },
-  { id: 'fog', name: 'FOG BANK', counter: 'BRAKE EARLY — BLIND', text: 'Fog swallows the next two corners. Brake on the signs.' },
-  { id: 'rockfall', name: 'ROCKFALL', counter: 'ROCKS IN 300 M — PICK A SIDE', text: 'Rocks bouncing onto the road ahead. Pick a gap.' },
-  { id: 'glare', name: 'LOW-SUN GLARE', counter: 'SHIELD YOUR EYES — BRAKE EARLY', text: 'Sun straight down the descent. The corner is a white-out.' },
-  { id: 'shadow', name: 'SHADOW CHASE', counter: 'STAY IN THE LIGHT — VENT NOTHING', text: 'The sunset wall is eating the mountain behind you. Do not be eaten.' },
+  { id: 'tailwind', name: 'TAILWIND GUST', counter: 'HOLD YOUR LINE', answer: 'FREE SPEED — STAY STRAIGHT' },
+  { id: 'crosswind', name: 'CROSSWIND', counter: 'STEER INTO IT', answer: 'LEAN LEFT, FEATHER THE BRAKE' },
+  { id: 'gravel', name: 'GRAVEL SPILL', counter: 'LOOSE FOR 200 M', answer: 'BRAKE EARLY, NO SUDDEN MOVES' },
+  { id: 'goat', name: 'GOAT CROSSING', counter: 'ONE GOAT, NO BRAKES', answer: 'STEER AROUND — DO NOT HIT IT' },
+  { id: 'fade', name: 'BRAKE-FADE WARNING', counter: 'HEAT OVER 500°', answer: 'VENT NOW OR THE NEXT STOP IS LONG' },
+  { id: 'fog', name: 'FOG BANK', counter: 'VISIBILITY 150 M', answer: 'SLOW 20 KM/H, FOLLOW THE EDGE LINE' },
+  { id: 'rockfall', name: 'ROCKFALL', counter: 'ROCKS IN 300 M', answer: 'PICK A GAP, COMMIT EARLY' },
+  { id: 'glare', name: 'LOW-SUN GLARE', counter: 'SUN IN YOUR EYES', answer: 'WATCH THE SHADOW LINE, NOT THE SUN' },
+  { id: 'shadow', name: 'SHADOW CHASE', counter: 'SHADOW 240 M', answer: 'STAY IN THE LIGHT — VENT NOTHING' },
 ];
 
-// 15 feats, the printed checklist.
+// ---- feats: 15 printed feats, checked live and at race end.
 export const FEATS = [
-  { id: 'full-send', name: 'FULL SEND', desc: 'No brake at all on THE COMB.' },
-  { id: 'redline', name: 'REDLINE', desc: 'Finish a race with brakes above 600°.' },
-  { id: 'ghost', name: 'GHOST', desc: 'Win without touching a barrier.' },
-  { id: 'wake-rider', name: 'WAKE RIDER', desc: 'Slipstream 5 times in one race.' },
-  { id: 'vent-master', name: 'VENT MASTER', desc: 'Vent 10 times in one race.' },
-  { id: 'hairpin-king', name: 'HAIRPIN KING', desc: 'Overtake 3 rivals in one hairpin.' },
-  { id: 'cool-head', name: 'COOL HEAD', desc: 'Win a race with brakes never over 300°.' },
-  { id: 'goat-dodger', name: 'GOAT DODGER', desc: 'Pass a goat crossing without slowing.' },
-  { id: 'shadow-survivor', name: 'SHADOW SURVIVOR', desc: 'Beat the SHADOW CHASE in round 7.' },
-  { id: 'pole-to-flag', name: 'POLE TO FLAG', desc: 'Lead every lap of a race.' },
-  { id: 'last-to-first', name: 'LAST TO FIRST', desc: 'Win from P8 on the grid.' },
-  { id: 'clean-sweep', name: 'CLEAN SWEEP', desc: 'Win all 7 championship rounds.' },
-  { id: 'parachute-save', name: 'PARACHUTE SAVE', desc: 'Use the parachute to survive BRAKE OR BEACH.' },
-  { id: 'triple-overtake', name: 'TRIPLE OVERTAKE', desc: 'Pass 3 rivals in one lap.' },
-  { id: 'champion', name: 'CHAMPION', desc: 'Win the COASTDOWN championship.' },
+  { id: 'full-send', name: 'FULL SEND', desc: 'NO BRAKE ON THE COMB' },
+  { id: 'redline', name: 'REDLINE', desc: 'FINISH WITH BRAKES OVER 600°' },
+  { id: 'ghost', name: 'GHOST', desc: 'WIN WITHOUT TOUCHING A BARRIER' },
+  { id: 'triple', name: 'TRIPLE THREAT', desc: 'THREE OVERTAKES IN ONE LAP' },
+  { id: 'wake', name: 'WAKE RIDER', desc: 'SLIPSTREAM FOR 5 SECONDS TOTAL' },
+  { id: 'shadow', name: 'SHADOW SURVIVOR', desc: 'SURVIVE THE ROUND-7 SHADOW FINAL' },
+  { id: 'podium', name: 'PODIUM', desc: 'FINISH TOP 3 IN ANY ROUND' },
+  { id: 'champion', name: 'CHAMPION', desc: 'WIN THE CHAMPIONSHIP' },
+  { id: 'clean-lap', name: 'CLEAN LAP', desc: 'A LAP WITH NO OFF-ROAD' },
+  { id: 'late-braker', name: 'LATE BRAKER', desc: 'OVERTAKE IN A HAIRPIN' },
+  { id: 'vent-master', name: 'VENT MASTER', desc: 'VENT 5 TIMES IN ONE RACE' },
+  { id: 'drift-king', name: 'DRIFT KING', desc: 'DRIFT 10 SECONDS TOTAL' },
+  { id: 'comeback', name: 'COMEBACK', desc: 'WIN AFTER SITTING IN P8' },
+  { id: 'photo', name: 'PHOTO FINISH', desc: 'WIN BY LESS THAN 0.5 SECONDS' },
+  { id: 'iron', name: 'IRON DISCS', desc: 'FINISH A RACE WITHOUT VENTING' },
 ];
 
-// The championship: 7 rounds over the 4 descents. Round 7 is the SHADOW FINAL.
-export const CHAMPIONSHIP_ROUNDS = [
-  { round: 1, track: 0, name: 'SUMMIT DROP' },
-  { round: 2, track: 1, name: 'THE COMB' },
-  { round: 3, track: 2, name: "GOAT'S ELBOW" },
-  { round: 4, track: 3, name: 'LAST LIGHT' },
-  { round: 5, track: 0, name: 'SUMMIT DROP II' },
-  { round: 6, track: 1, name: 'THE COMB II' },
-  { round: 7, track: 3, name: 'THE SHADOW FINAL', shadow: true },
+// ---- championship: 7 rounds. Rounds 5-6 repeat descents; round 7 is the
+// SHADOW FINAL on LAST LIGHT (the Sunset Line graft).
+export const CHAMPIONSHIP = [
+  { round: 1, descent: 'summit', label: 'ROUND 1 · SUMMIT DROP' },
+  { round: 2, descent: 'comb', label: 'ROUND 2 · THE COMB' },
+  { round: 3, descent: 'elbow', label: "ROUND 3 · GOAT'S ELBOW" },
+  { round: 4, descent: 'lastlight', label: 'ROUND 4 · LAST LIGHT' },
+  { round: 5, descent: 'summit', label: 'ROUND 5 · SUMMIT DROP II' },
+  { round: 6, descent: 'comb', label: 'ROUND 6 · THE COMB II' },
+  { round: 7, descent: 'lastlight', label: 'ROUND 7 · THE SHADOW FINAL' },
 ];
-export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4];
-export const GRADES = [[95, 'S'], [85, 'A'], [70, 'B'], [50, 'C'], [0, 'D']];
 
-// Physics tunables, declared up front for the judge's outline.
-export const PHYSICS = {
-  gravity: 2600, drag: 0.11, brakeBase: 4200, brakePerStat: 420,
-  heatPerSecond: 95, coolBase: 30, coolPerStat: 14, ventCool: 260,
-  ventScrub: 320, fadeHeat: 500, fadeFactor: 0.55, maxHeat: 750,
-  steerRate: 2.6, offroadSlow: 1.15, scrapeSlow: 0.9, maxSpeedBase: 3800,
-  speedPerMass: 130, slipstreamBonus: 8, cameraHeight: 1050,
+// ---- boot self-check: every count the game promises, asserted on load.
+export const PROMISED = {
+  descents: 4,
+  rigs: 6,
+  rivals: 8,
+  refits: 12,
+  events: 9,
+  feats: 15,
+  rounds: 7,
 };

@@ -1,204 +1,235 @@
-// screens.js — title, garage + planning ledger, results, championship.
-// Canvas-drawn screens (no DOM), bright, and counting what they promise.
-// Layout note: every screen shares the same sky, the same footer strip, and
-// the same dark/cream panel pair, so the four frames read as one game.
-import {
-  CANVAS_H, CANVAS_W, CHAMPIONSHIP_ROUNDS, FEATS, GAME_NAME, GAME_SUBTITLE,
-  MANIFEST, REFITS, RIGS, RIVALS, TRACKS,
-} from './config.js';
-import { championshipTable } from './race.js';
+// COASTDOWN — screens.js
+// One job: the screens between races. Title, garage, results, championship
+// ledger, feats. Every screen is canvas-drawn from real game state — the
+// garage prints real stat bars, the ledger prints real points, the results
+// print the race that was actually run.
+
+import { RIGS, REFITS, FEATS, CHAMPIONSHIP, MANIFEST_LINE, POINTS_TABLE } from './config.js';
 import { drawRig } from './render.js';
 
-// ---- small shared drawing kit (this file's own) ----
-function label(ctx, str, x, y, size, color, align, weight) {
-  ctx.font = `${weight || 800} ${size}px "Arial Black", Arial, sans-serif`;
-  ctx.textAlign = align || 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = color;
-  ctx.fillText(str, x, y);
-}
+const INK = '#241a12';
+const PARCHMENT = '#f5efdd';
+const GOLD = '#e8b13c';
+const TEAL = '#1f7a6d';
+const RED = '#c93b2e';
 
-function bigLabel(ctx, str, x, y, size, color, align) {
-  ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
-  ctx.textAlign = align || 'left';
-  ctx.textBaseline = 'top';
-  ctx.lineWidth = Math.max(3, size / 8);
-  ctx.strokeStyle = '#14100c';
-  ctx.strokeText(str, x, y);
-  ctx.fillStyle = color;
-  ctx.fillText(str, x, y);
-}
-
-function card(ctx, x, y, w, h, fill, alpha) {
-  ctx.globalAlpha = alpha === undefined ? 0.92 : alpha;
-  ctx.fillStyle = fill;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+function plate(ctx, x, y, w, h, fill) {
+  ctx.fillStyle = fill || PARCHMENT;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(36,26,18,0.85)';
   ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.stroke();
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
 }
 
-function clock(t) {
-  if (!t || t <= 0) return '--:--.--';
-  const m = Math.floor(t / 60), s = t - m * 60;
-  return String(m).padStart(2, '0') + ':' + s.toFixed(2).padStart(5, '0');
+function text(ctx, str, x, y, size, color, align, bold) {
+  ctx.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`;
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color || INK;
+  ctx.fillText(str, x, y);
 }
 
-/** Split a short string into at most two lines of ~maxChars each, at word breaks. */
-function twoLines(str, maxChars) {
-  const words = str.split(' ');
-  const lines = [''];
-  for (const w of words) {
-    if ((lines[lines.length - 1] + ' ' + w).trim().length > maxChars && lines.length < 2) lines.push(w);
-    else lines[lines.length - 1] = (lines[lines.length - 1] + ' ' + w).trim();
-  }
-  return lines;
+function statBar(ctx, x, y, w, value, max, color) {
+  ctx.fillStyle = '#d8d2c4';
+  ctx.fillRect(x, y, w, 12);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, (w * value) / max, 12);
 }
 
-function daytimeSky(ctx) {
-  const g = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-  g.addColorStop(0, '#7ec8f2'); g.addColorStop(0.55, '#ffd9a0'); g.addColorStop(1, '#7fae5a');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(1080, 120, 52, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#5d8a4a';
-  ctx.beginPath(); ctx.moveTo(0, 560);
-  for (let x = 0; x <= CANVAS_W; x += 90) ctx.lineTo(x, 560 - Math.sin(x * 0.006) * 60);
-  ctx.lineTo(CANVAS_W, CANVAS_H); ctx.lineTo(0, CANVAS_H); ctx.closePath(); ctx.fill();
+function fmtTime(seconds) {
+  if (!seconds) return '--:--.-';
+  const m = Math.floor(seconds / 60);
+  const s = seconds - m * 60;
+  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 }
 
-function footerStrip(ctx) {
-  card(ctx, CANVAS_W / 2 - 330, CANVAS_H - 48, 660, 34, '#14100c', 0.92);
-  label(ctx, MANIFEST, CANVAS_W / 2, CANVAS_H - 40, 17, '#ffd94a', 'center');
+export function drawTitle(ctx, game, width, height) {
+  const g = ctx.createLinearGradient(0, 0, 0, height);
+  g.addColorStop(0, '#ffd9a0');
+  g.addColorStop(0.5, '#ff9d5c');
+  g.addColorStop(1, '#7ec8e3');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, width, height);
+  // Mountain silhouette.
+  ctx.fillStyle = '#5d4a68';
+  ctx.beginPath();
+  ctx.moveTo(0, height * 0.72);
+  ctx.lineTo(width * 0.2, height * 0.4);
+  ctx.lineTo(width * 0.42, height * 0.66);
+  ctx.lineTo(width * 0.62, height * 0.36);
+  ctx.lineTo(width * 0.85, height * 0.68);
+  ctx.lineTo(width, height * 0.5);
+  ctx.lineTo(width, height);
+  ctx.lineTo(0, height);
+  ctx.closePath();
+  ctx.fill();
+  // The road ribbon down the mountain.
+  ctx.strokeStyle = '#3a352f';
+  ctx.lineWidth = 26;
+  ctx.beginPath();
+  ctx.moveTo(width * 0.5, height * 0.36);
+  ctx.bezierCurveTo(width * 0.36, height * 0.55, width * 0.66, height * 0.62, width * 0.5, height);
+  ctx.stroke();
+  ctx.strokeStyle = '#e8d44f';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([18, 18]);
+  ctx.beginPath();
+  ctx.moveTo(width * 0.5, height * 0.36);
+  ctx.bezierCurveTo(width * 0.36, height * 0.55, width * 0.66, height * 0.62, width * 0.5, height);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Hero rig, big and unmistakable.
+  drawRig(ctx, width * 0.5, height * 0.86, 1.5, RIGS[game.rigIndex], { heat: 420, braking: true, number: '1' });
+  text(ctx, 'COASTDOWN', width / 2, 150, 110, PARCHMENT, 'center', true);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.strokeText('COASTDOWN', width / 2, 150);
+  text(ctx, 'NO ENGINE. NO MERCY.', width / 2, 235, 34, GOLD, 'center', true);
+  text(ctx, 'GRAVITY IS YOUR MOTOR. BRAKES ARE YOUR WEAPON.', width / 2, 275, 18, PARCHMENT, 'center', true);
+  const pulse = 0.65 + 0.35 * Math.sin(game.time * 3);
+  ctx.globalAlpha = pulse;
+  text(ctx, 'PRESS ENTER TO RACE', width / 2, height - 120, 28, PARCHMENT, 'center', true);
+  ctx.globalAlpha = 1;
+  text(ctx, MANIFEST_LINE, width / 2, height - 40, 17, GOLD, 'center', true);
 }
 
-/** Title: the game, its promise, its counted manifest. Returns buttons. */
-export function drawTitle(ctx, champ) {
-  daytimeSky(ctx);
-  drawRig(ctx, CANVAS_W / 2, 470, 420, RIGS[champ.rigIndex].shape, RIGS[champ.rigIndex].color, RIGS[champ.rigIndex].accent, 420, true);
-  bigLabel(ctx, GAME_NAME, CANVAS_W / 2, 90, 110, '#ffd94a', 'center');
-  bigLabel(ctx, GAME_SUBTITLE, CANVAS_W / 2, 210, 34, '#ffffff', 'center');
-  label(ctx, 'GRAVITY IS YOUR MOTOR. BRAKES ARE YOUR WEAPON.', CANVAS_W / 2, 262, 20, '#14100c', 'center');
-  label(ctx, '← → STEER · ↓ / SPACE BRAKE · Q VENT · E PARACHUTE', CANVAS_W / 2, 300, 17, '#14100c', 'center');
-  card(ctx, CANVAS_W / 2 - 230, 560, 460, 64, '#14100c', 0.9);
-  label(ctx, 'PRESS ENTER — START CHAMPIONSHIP', CANVAS_W / 2, 580, 20, '#7dff8a', 'center');
-  label(ctx, 'ROUND ' + champ.round + '/7 · CREDITS ' + champ.credits, CANVAS_W / 2, 606, 14, '#b8b8b8', 'center');
-  footerStrip(ctx);
-  return [{ x: CANVAS_W / 2 - 230, y: 560, w: 460, h: 64, action: 'start' }];
-}
-
-/** Garage + planning ledger: rig select, 12 refits, rounds timeline, feats. */
-export function drawGarage(ctx, champ, sel) {
-  daytimeSky(ctx);
-  label(ctx, 'GARAGE — ROUND ' + champ.round + '/7 · ' + CHAMPIONSHIP_ROUNDS[champ.round - 1].name, 40, 24, 28, '#14100c');
-  label(ctx, 'CREDITS ' + champ.credits, 40, 60, 18, '#14100c');
-  // Rigs: 6 cards.
+export function drawGarage(ctx, game, width, height) {
+  ctx.fillStyle = '#efe6cf';
+  ctx.fillRect(0, 0, width, height);
+  text(ctx, 'THE GARAGE', 40, 48, 40, INK, 'left', true);
+  text(ctx, `MONEY $${game.money} · ROUND ${game.round}/7 · ${CHAMPIONSHIP[game.round - 1].label}`, 40, 82, 16, TEAL, 'left', true);
+  // Rig cards: 6 rigs, stat bars printed.
+  const cardW = 200;
+  const cardH = 210;
   RIGS.forEach((rig, i) => {
-    const x = 40 + i * 205, y = 96;
-    const chosen = i === champ.rigIndex;
-    card(ctx, x, y, 190, 210, chosen ? '#ffd94a' : '#f2e6c8', chosen ? 0.95 : 0.85);
-    drawRig(ctx, x + 95, y + 130, 130, rig.shape, rig.color, rig.accent, 120, false);
-    label(ctx, rig.name, x + 95, y + 150, 13, '#14100c', 'center');
-    label(ctx, 'MASS ' + rig.mass + ' · BRAKE ' + rig.brake + ' · COOL ' + rig.cooling + ' · GRIP ' + rig.grip, x + 95, y + 170, 10, '#3a3a44', 'center');
-    const blurb = twoLines(rig.blurb, 26);
-    blurb.forEach((line, li) => label(ctx, line, x + 95, y + 184 + li * 11, 9, '#5a5a60', 'center'));
-    if (chosen) label(ctx, 'SELECTED', x + 95, y + 8, 12, '#c33a2e', 'center');
+    const x = 40 + (i % 3) * (cardW + 16);
+    const y = 110 + Math.floor(i / 3) * (cardH + 16);
+    const selected = i === game.rigIndex;
+    plate(ctx, x, y, cardW, cardH, selected ? '#ffe9b0' : PARCHMENT);
+    drawRig(ctx, x + cardW / 2, y + 62, 0.62, rig, { heat: 0, braking: false, number: String(i + 1) });
+    text(ctx, rig.name, x + cardW / 2, y + 108, 20, INK, 'center', true);
+    text(ctx, rig.blurb, x + cardW / 2, y + 128, 10, '#5a4a38', 'center');
+    const rows = [['MASS', rig.mass], ['BRAKE', rig.brake], ['COOL', rig.cooling], ['GRIP', rig.grip]];
+    rows.forEach(([label, v], r) => {
+      text(ctx, label, x + 12, y + 148 + r * 16, 10, '#5a4a38', 'left', true);
+      statBar(ctx, x + 62, y + 142 + r * 16, cardW - 74, v, 10, v >= 8 ? RED : GOLD);
+    });
+    if (selected) text(ctx, '◀ SELECTED — ARROWS TO CHANGE ▶', x + cardW / 2, y + cardH - 8, 10, TEAL, 'center', true);
   });
-  // Refits: 12 rows with prices and deltas.
-  card(ctx, 40, 322, 620, 300, '#14100c', 0.9);
-  label(ctx, 'REFITS — 12 · BRAKE / MASS / COOLING', 56, 332, 17, '#ffd94a');
+  // Refit list: 12 refits with prices and deltas, owned ones ticked.
+  const rx = 700;
+  plate(ctx, rx, 110, width - rx - 40, 436);
+  text(ctx, 'REFITS — 12 · BUY WITH [B]', rx + 16, 132, 16, INK, 'left', true);
   REFITS.forEach((r, i) => {
-    const y = 360 + i * 21;
-    const owned = champ.refits.includes(r.id);
-    label(ctx, (owned ? '✓ ' : '○ ') + r.name, 56, y, 14, owned ? '#7dff8a' : '#ffffff');
-    label(ctx, r.delta, 300, y, 13, '#7ae0ff');
-    label(ctx, owned ? 'OWNED' : r.cost + ' CR', 580, y, 13, owned ? '#7dff8a' : '#ffd94a', 'right');
+    const y = 156 + i * 32;
+    const owned = game.refits.includes(r.id);
+    text(ctx, owned ? '✓' : '○', rx + 16, y, 14, owned ? TEAL : '#5a4a38', 'left', true);
+    text(ctx, r.name, rx + 40, y, 13, owned ? TEAL : INK, 'left', owned);
+    text(ctx, `$${r.cost}`, rx + 300, y, 13, INK, 'right', true);
+    text(ctx, r.desc, rx + 40, y + 13, 10, '#5a4a38', 'left');
   });
-  // Planning ledger: rounds timeline with events answered/unanswered.
-  card(ctx, 680, 322, 560, 300, '#f2e6c8', 0.92);
-  label(ctx, 'CHAMPIONSHIP LEDGER — 7 ROUNDS', 700, 332, 17, '#14100c');
-  CHAMPIONSHIP_ROUNDS.forEach((r, i) => {
-    const y = 362 + i * 26;
-    const done = champ.results[i];
-    label(ctx, 'R' + r.round + '  ' + r.name + (r.shadow ? '  ★ SHADOW FINAL' : ''), 700, y, 14, '#14100c');
-    label(ctx, done ? 'P' + done.pos + ' · +' + done.pts + ' PTS · ' + done.grade : '— NOT RUN —', 1225, y, 14, done ? '#2e7a2e' : '#8a6a3c', 'right');
+  text(ctx, 'ENTER — START ROUND · F — FEATS · L — LEDGER', 40, height - 40, 16, INK, 'left', true);
+  text(ctx, 'ARROWS — PICK RIG · B — BUY SELECTED REFIT', 40, height - 16, 13, '#5a4a38', 'left');
+}
+
+export function drawResults(ctx, race, game, width, height) {
+  ctx.fillStyle = '#efe6cf';
+  ctx.fillRect(0, 0, width, height);
+  const playerPos = race.positions.find((p) => p.rig === race.player).pos;
+  text(ctx, playerPos === 1 ? 'YOU WIN THE DESCENT' : `P${playerPos} — THE MOUNTAIN WINS THIS TIME`, 40, 52, 36, INK, 'left', true);
+  text(ctx, `${race.descent.name} · ROUND ${race.round}/7 · GRADE ${race.grade} · +${race.points} PTS · +$${60 + race.points * 4}`, 40, 88, 16, TEAL, 'left', true);
+  // Standings P1-P8 with gaps and best laps.
+  plate(ctx, 40, 110, 560, 330);
+  text(ctx, 'STANDINGS', 56, 132, 16, TEAL, 'left', true);
+  race.positions.forEach((p, i) => {
+    const name = p.rig === race.player ? 'YOU' : (p.rig.def ? p.rig.def.name : 'RIVAL');
+    const y = 158 + i * 32;
+    const isYou = p.rig === race.player;
+    if (isYou) { ctx.fillStyle = GOLD; ctx.fillRect(46, y - 13, 548, 26); }
+    text(ctx, `P${p.pos}`, 56, y, 16, INK, 'left', true);
+    text(ctx, name, 110, y, 16, INK, 'left', isYou);
+    text(ctx, p.rig.def ? p.rig.def.trait : 'YOUR RIG', 300, y, 12, '#5a4a38', 'left');
+    if (i > 0) text(ctx, `+${p.gap.toFixed(1)}s`, 580, y, 14, INK, 'right');
   });
-  label(ctx, 'NEXT: ' + CHAMPIONSHIP_ROUNDS[champ.round - 1].name + ' — ' + TRACKS[CHAMPIONSHIP_ROUNDS[champ.round - 1].track].corner, 700, 552, 14, '#c33a2e');
-  label(ctx, 'SITTING OUT THIS ROUND: ' + RIVALS[(champ.round - 1) % RIVALS.length].name + ' (8 rivals, 7 race each round)', 700, 576, 12, '#5a5a60');
-  label(ctx, 'EVENTS: TAILWIND · GOATS · GRAVEL · CROSSWIND · FADE · FOG · ROCKFALL · GLARE' + (CHAMPIONSHIP_ROUNDS[champ.round - 1].shadow ? ' · SHADOW' : ''), 700, 596, 11, '#5a5a60');
-  // Feats checklist, bottom.
-  card(ctx, 40, 636, 1200, 110, '#14100c', 0.9);
-  label(ctx, 'FEATS — ' + champ.feats.size + '/15', 56, 646, 16, '#ffd94a');
+  text(ctx, `BEST LAP ${fmtTime(race.bestLap)} · LAST LAP ${fmtTime(race.lastLap)}`, 56, 420, 14, INK, 'left', true);
+  // Feats ticked this race.
+  plate(ctx, 640, 110, width - 680, 330);
+  text(ctx, 'FEATS TICKED', 656, 132, 16, TEAL, 'left', true);
+  const ticked = [...race.featsTicked];
+  if (ticked.length === 0) text(ctx, 'NONE THIS RACE — THE MOUNTAIN KEEPS ITS SECRETS', 656, 160, 13, '#5a4a38', 'left');
+  ticked.forEach((id, i) => {
+    const f = FEATS.find((x) => x.id === id);
+    if (f) text(ctx, `✓ ${f.name} — ${f.desc}`, 656, 160 + i * 26, 14, INK, 'left', true);
+  });
+  text(ctx, `FEATS TOTAL: ${game.featsTicked.size}/15`, 656, 420, 14, INK, 'left', true);
+  // Championship table after this round — the finish frame carries the
+  // campaign, not just the race.
+  plate(ctx, 40, 470, width - 80, 250);
+  text(ctx, `CHAMPIONSHIP AFTER ROUND ${race.round}/7`, 56, 492, 16, TEAL, 'left', true);
+  const table = new Map();
+  game.results.forEach((r) => {
+    r.order.forEach((name, i) => table.set(name, (table.get(name) || 0) + (POINTS_TABLE[i] || 0)));
+  });
+  const rows = [...table.entries()].sort((a, b) => b[1] - a[1]);
+  rows.forEach(([name, pts], i) => {
+    const y = 518 + i * 24;
+    const isYou = name === 'YOU';
+    if (isYou) { ctx.fillStyle = GOLD; ctx.fillRect(46, y - 12, width - 92, 22); }
+    text(ctx, `P${i + 1}`, 56, y, 14, INK, 'left', true);
+    text(ctx, name, 110, y, 14, INK, 'left', isYou);
+    text(ctx, `${pts} PTS`, width - 60, y, 14, INK, 'right', true);
+  });
+  text(ctx, 'ENTER — NEXT ROUND · L — CHAMPIONSHIP LEDGER', 40, height - 40, 16, INK, 'left', true);
+}
+
+export function drawLedger(ctx, game, width, height) {
+  ctx.fillStyle = '#efe6cf';
+  ctx.fillRect(0, 0, width, height);
+  text(ctx, 'CHAMPIONSHIP LEDGER', 40, 48, 36, INK, 'left', true);
+  text(ctx, 'SEVEN ROUNDS. ONE MOUNTAIN. THE SHADOW WAITS IN ROUND 7.', 40, 82, 16, TEAL, 'left', true);
+  // Round table with points per round and totals.
+  plate(ctx, 40, 110, 620, 330);
+  text(ctx, 'ROUNDS', 56, 132, 16, TEAL, 'left', true);
+  CHAMPIONSHIP.forEach((c, i) => {
+    const res = game.results[i];
+    const y = 158 + i * 40;
+    text(ctx, `R${c.round}`, 56, y, 16, INK, 'left', true);
+    text(ctx, c.label.replace(/^ROUND \d · /, ''), 110, y, 15, INK, 'left', true);
+    if (res) {
+      text(ctx, `P${res.playerPos} · GRADE ${res.grade}`, 420, y, 14, INK, 'left', true);
+      text(ctx, `+${res.points} PTS`, 620, y, 14, TEAL, 'right', true);
+    } else {
+      text(ctx, i + 1 === game.round ? '← NEXT' : '—', 420, y, 14, i + 1 === game.round ? RED : '#5a4a38', 'left', true);
+    }
+  });
+  const total = game.results.reduce((s, r) => s + r.points, 0);
+  text(ctx, `YOUR TOTAL: ${total} PTS`, 56, 420, 16, INK, 'left', true);
+  // Championship standings (you + rivals, points summed honestly).
+  plate(ctx, 700, 110, width - 740, 330);
+  text(ctx, 'STANDINGS', 716, 132, 16, TEAL, 'left', true);
+  const table = new Map();
+  game.results.forEach((r) => {
+    r.order.forEach((name, i) => table.set(name, (table.get(name) || 0) + (POINTS_TABLE[i] || 0)));
+  });
+  const rows = [...table.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  rows.forEach(([name, pts], i) => {
+    const y = 158 + i * 32;
+    const isYou = name === 'YOU';
+    if (isYou) { ctx.fillStyle = GOLD; ctx.fillRect(706, y - 13, width - 752, 26); }
+    text(ctx, `P${i + 1}`, 716, y, 15, INK, 'left', true);
+    text(ctx, name, 760, y, 15, INK, 'left', isYou);
+    text(ctx, `${pts} PTS`, width - 60, y, 15, INK, 'right', true);
+  });
+  // Feats checklist.
+  plate(ctx, 40, 470, width - 80, 250);
+  text(ctx, `FEATS — ${game.featsTicked.size}/15`, 56, 492, 16, TEAL, 'left', true);
   FEATS.forEach((f, i) => {
-    const x = 56 + (i % 5) * 240, y = 672 + Math.floor(i / 5) * 22;
-    label(ctx, (champ.feats.has(f.id) ? '✓ ' : '○ ') + f.name, x, y, 12, champ.feats.has(f.id) ? '#7dff8a' : '#b8b8b8');
+    const x = 56 + (i % 3) * 400;
+    const y = 518 + Math.floor(i / 3) * 40;
+    const done = game.featsTicked.has(f.id);
+    text(ctx, done ? '✓' : '○', x, y, 15, done ? TEAL : '#5a4a38', 'left', true);
+    text(ctx, f.name, x + 24, y, 14, done ? INK : '#5a4a38', 'left', done);
+    text(ctx, f.desc, x + 24, y + 14, 10, '#5a4a38', 'left');
   });
-  card(ctx, CANVAS_W / 2 - 160, CANVAS_H - 48, 320, 34, '#14100c', 0.92);
-  label(ctx, 'ENTER — RACE  ·  ← → CHANGE RIG', CANVAS_W / 2, CANVAS_H - 40, 15, '#7dff8a', 'center');
-  const buttons = RIGS.map((rig, i) => ({ x: 40 + i * 205, y: 96, w: 190, h: 210, action: 'rig:' + i }));
-  REFITS.forEach((r, i) => buttons.push({ x: 40, y: 352 + i * 21, w: 620, h: 21, action: 'refit:' + r.id }));
-  buttons.push({ x: CANVAS_W / 2 - 160, y: CANVAS_H - 48, w: 320, h: 34, action: 'race' });
-  return buttons;
-}
-
-/** Results: photo-finish standings, points, grade, best laps. */
-export function drawResults(ctx, race) {
-  daytimeSky(ctx);
-  // Chequered valley gate.
-  ctx.fillStyle = '#14100c';
-  ctx.fillRect(0, 60, CANVAS_W, 54);
-  for (let i = 0; i < 32; i += 1) {
-    ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#14100c';
-    ctx.fillRect(i * 40, 60, 40, 27);
-    ctx.fillStyle = i % 2 === 0 ? '#14100c' : '#ffffff';
-    ctx.fillRect(i * 40, 87, 40, 27);
-  }
-  bigLabel(ctx, 'VALLEY GATE — FINISH', CANVAS_W / 2, 130, 40, '#ffd94a', 'center');
-  label(ctx, race.roundDef.name + ' · ROUND ' + race.round + '/7 · GRADE ' + race.grade + ' · +' + race.pointsEarned + ' PTS', CANVAS_W / 2, 182, 20, '#14100c', 'center');
-  // Standings P1–P8.
-  card(ctx, 90, 220, 560, 330, '#14100c', 0.92);
-  label(ctx, 'STANDINGS', 110, 232, 18, '#ffd94a');
-  race.finalStandings.forEach((row, i) => {
-    const y = 262 + i * 34;
-    if (row.isPlayer) { ctx.fillStyle = 'rgba(255,217,74,0.25)'; ctx.fillRect(96, y - 4, 548, 30); }
-    label(ctx, 'P' + row.pos, 110, y, 17, row.isPlayer ? '#ffd94a' : '#ffffff');
-    label(ctx, row.name, 170, y, 17, row.isPlayer ? '#ffd94a' : '#e8e8e8');
-    label(ctx, row.pos === 1 ? 'WINNER' : '+' + row.gap.toFixed(1) + 's', 420, y, 15, '#b8b8b8');
-    label(ctx, 'BEST ' + clock(row.bestLap), 520, y, 13, '#7ae0ff');
-  });
-  // Championship table + feats.
-  card(ctx, 680, 220, 510, 330, '#f2e6c8', 0.92);
-  label(ctx, 'CHAMPIONSHIP — AFTER ROUND ' + race.round, 700, 232, 18, '#14100c');
-  championshipTable(race.champ).forEach((row, i) => {
-    const y = 262 + i * 26;
-    label(ctx, (i + 1) + '. ' + row.name, 700, y, 15, row.isPlayer ? '#c33a2e' : '#14100c');
-    label(ctx, row.pts + ' PTS', 1100, y, 15, '#14100c', 'right');
-  });
-  label(ctx, 'FEATS TICKED: ' + race.champ.feats.size + '/15', 700, 512, 15, '#2e7a2e');
-  label(ctx, 'CREDITS ' + race.champ.credits, 700, 532, 15, '#14100c');
-  card(ctx, CANVAS_W / 2 - 200, 580, 400, 60, '#14100c', 0.92);
-  label(ctx, race.round >= 7 ? 'ENTER — CHAMPIONSHIP TABLE' : 'ENTER — NEXT ROUND', CANVAS_W / 2, 596, 18, '#7dff8a', 'center');
-  footerStrip(ctx);
-  return [{ x: CANVAS_W / 2 - 200, y: 580, w: 400, h: 60, action: 'continue' }];
-}
-
-/** Final championship screen after round 7. */
-export function drawChampion(ctx, champ) {
-  daytimeSky(ctx);
-  bigLabel(ctx, 'CHAMPIONSHIP', CANVAS_W / 2, 70, 64, '#ffd94a', 'center');
-  const table = championshipTable(champ);
-  const won = table[0].isPlayer;
-  bigLabel(ctx, won ? 'YOU ARE THE COASTDOWN CHAMPION' : table[0].name + ' TAKES THE TITLE', CANVAS_W / 2, 150, 30, won ? '#7dff8a' : '#ffffff', 'center');
-  card(ctx, 240, 210, 800, 320, '#14100c', 0.92);
-  label(ctx, 'FINAL TABLE — 7 ROUNDS', 260, 222, 18, '#ffd94a');
-  table.forEach((row, i) => {
-    const y = 254 + i * 34;
-    label(ctx, (i + 1) + '. ' + row.name, 260, y, 18, row.isPlayer ? '#ffd94a' : '#ffffff');
-    label(ctx, row.pts + ' PTS', 1000, y, 18, '#ffffff', 'right');
-  });
-  label(ctx, 'FEATS ' + champ.feats.size + '/15 · CREDITS ' + champ.credits, 260, 522, 16, '#7ae0ff');
-  card(ctx, CANVAS_W / 2 - 200, 560, 400, 60, '#14100c', 0.92);
-  label(ctx, 'ENTER — RACE AGAIN', CANVAS_W / 2, 576, 18, '#7dff8a', 'center');
-  footerStrip(ctx);
-  return [{ x: CANVAS_W / 2 - 200, y: 560, w: 400, h: 60, action: 'again' }];
+  text(ctx, 'ENTER — CONTINUE · G — GARAGE', 40, height - 24, 16, INK, 'left', true);
 }
