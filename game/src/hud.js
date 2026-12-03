@@ -50,6 +50,17 @@ function fmtTime(seconds) {
   return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 }
 
+// A pill: two round ends and the bar between, filled with the
+// caller's current fillStyle — the creed's threat pill and the
+// staged frames' floater pills share the one shape.
+function pillPath(ctx, px, py, pw, ph) {
+  ctx.beginPath();
+  ctx.arc(px + ph / 2, py + ph / 2, ph / 2, 0, Math.PI * 2);
+  ctx.arc(px + pw - ph / 2, py + ph / 2, ph / 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(px + ph / 2, py, pw - ph, ph);
+}
+
 export function drawPosTower(ctx, race, x, y) {
   const positions = race.positions.length ? race.positions : [{ rig: race.player, pos: 8, gap: 0 }];
   const w = 196;
@@ -90,10 +101,9 @@ export function drawSpeed(ctx, race, width, height, lift) {
   text(ctx, `${kmh(p.speed)}`, x + 16, y + 34, 52, CREAM, 'left', true);
   text(ctx, 'KM/H', x + w - 16, y + 30, 16, PALE, 'right', true);
   const feed = gravityFeedPercent(race.track.segments[Math.floor(p.z / 25) % race.track.segments.length].slope);
-  // The feed and heat share one row, left and right. Their widths grow
-  // with the values (+24% and 800° are the longest the game can print),
-  // so the row's size is fitted by measure: the largest size at which
-  // both strings fit with a real gap between them — never a collision.
+  // The feed and heat share one row; the row's size is fitted by
+  // measure — the largest size at which both strings fit with a
+  // real gap between them, never a collision.
   const feedStr = `GRAVITY FEED +${feed}%`;
   const heatStr = `HEAT ${Math.round(p.heat)}°`;
   let rowSize = 15;
@@ -180,11 +190,10 @@ export function drawEventBanner(ctx, race, width) {
   text(ctx, ev.answer, x + w / 2, y + 31, 12, ev.id === 'shadow' ? GOLD : TEAL_L, 'center', true);
 }
 
-// The creed: the game's whole difference in one glance, printed
-// from live state. No engine, nothing to burn for boost — gravity
-// feeds the speed, brake heat is only a threat: vent, or fade.
-// The headline stands BARE on the sky — heavy condensed caps,
-// cream, a thick dark outline — the threat rides a red pill.
+// The creed: the game's whole difference in one glance, from
+// live state — gravity feeds the speed, brake heat is only a
+// threat. The headline stands BARE on the sky; the threat
+// rides a red pill.
 export function drawCreedPlate(ctx, race, width) {
   const p = race.player;
   const seg = race.track.segments[Math.floor(p.z / 25) % race.track.segments.length];
@@ -211,11 +220,7 @@ export function drawCreedPlate(ctx, race, width) {
   const pillH = 25;
   const pillY = 108;
   ctx.fillStyle = DANGER;
-  ctx.beginPath();
-  ctx.arc(cx - pillW / 2 + pillH / 2, pillY + pillH / 2, pillH / 2, 0, Math.PI * 2);
-  ctx.arc(cx + pillW / 2 - pillH / 2, pillY + pillH / 2, pillH / 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillRect(cx - pillW / 2 + pillH / 2, pillY, pillW - pillH, pillH);
+  pillPath(ctx, cx - pillW / 2, pillY, pillW, pillH);
   text(ctx, threat, cx, pillY + pillH / 2 + 1, 14, CREAM, 'center', true);
 }
 
@@ -277,11 +282,9 @@ export function drawManifestFooter(ctx, width, height) {
 
 // ---- the staged frames' strip grammar -------------------------------
 // The staged race frames (cover + shadow): a thin top strip
-// (LAP · POS · FIELD left, a counted manifest centre, the next
-// event's countdown right) and a bottom strip (the rival line
-// as bare text left, speed numeral + heat gauge right) — no
-// corner plates. The shadow frame swaps the rival line for the
-// boss card. Live play keeps the plate HUD; these never run there.
+// (LAP · POS · FIELD left, counted manifest centre, next event
+// right) and a bottom strip (rival line left, speed + heat
+// gauge right) — no corner plates. Live play keeps the plate HUD.
 
 const STRIP_TOP = 62;
 const STRIP_BOT = 84;
@@ -355,9 +358,8 @@ export function drawTopStrip(ctx, race, width, mode) {
 }
 
 // The strip's right cluster, shared by both race frames: the
-// huge speed numeral, KM/H over the gravity feed (his GEAR slot
-// is our feed — there is no engine and nothing to shift), and
-// the brake-heat arc gauge with its number inside.
+// huge speed numeral, KM/H over the gravity feed, and the
+// brake-heat arc gauge with its number inside.
 function drawStripSpeed(ctx, race, width, height) {
   const p = race.player;
   const y0 = height - STRIP_BOT;
@@ -476,10 +478,9 @@ export function drawShadowHeadline(ctx, race, width) {
   ctx.fillText(sub, cx, 154);
 }
 
-// The descent's elevation profile floating bare in the scene —
-// our map, the way his track map floats: no plate, a dark
-// under-stroke for legibility, the cream line, the red dot where
-// you are on the lap.
+// The descent's elevation profile floating bare in the scene:
+// no plate, a dark under-stroke for legibility, the cream line,
+// the red dot where you are on the lap.
 export function drawStripMap(ctx, race, x, y, w, h) {
   const profile = elevationProfile(race.track);
   const min = Math.min(...profile);
@@ -509,10 +510,8 @@ export function drawStripMap(ctx, race, x, y, w, h) {
   ctx.stroke();
 }
 
-// The staged frames' middle: at most two solid pills on the
-// road's axis, and they are the sim's own floaters — the brake-
-// fade warning first, then the overtake, then the shadow's own
-// line. Nothing else speaks in the middle band.
+// The staged frames' middle: at most two solid pills on the road's axis —
+// the sim's own floaters, fade warning first. Nothing else speaks there.
 export function drawStripPills(ctx, race, width, height) {
   const kinds = ['warn', 'overtake', 'shadow', 'hit', 'event', 'telegraph', 'feat', 'lap', 'vent', 'go', 'info'];
   const found = [];
@@ -535,11 +534,7 @@ export function drawStripPills(ctx, race, width, height) {
     const px = width / 2 - pw / 2;
     const py = height * 0.395 + i * 42;
     ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.arc(px + ph / 2, py + ph / 2, ph / 2, 0, Math.PI * 2);
-    ctx.arc(px + pw - ph / 2, py + ph / 2, ph / 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(px + ph / 2, py, pw - ph, ph);
+    pillPath(ctx, px, py, pw, ph);
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

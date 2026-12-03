@@ -1,9 +1,7 @@
 // COASTDOWN — main.js
-// One job: boot and the game loop. Owns the screen state machine
-// (title menu → championship / garage / book / help → race →
-// results → ledger), keyboard + mouse
-// input, particle spawn points, the boot self-check, and the
-// ?shot= / ?autoplay= hooks the director and playtest use.
+// One job: boot and the game loop. Owns the screen state machine,
+// keyboard + mouse input, particle spawn points, the boot
+// self-check, and the ?shot= / ?autoplay= hooks.
 
 import {
   RIGS, REFITS, DESCENTS, CHAMPIONSHIP, PROMISED, MANIFEST_LINE,
@@ -12,7 +10,7 @@ import {
 } from './config.js';
 import { createRace, updateRace, tickFeat } from './race.js';
 import { buildTrack } from './track.js';
-import { drawSky, drawMountains, drawRoad, drawRivals, drawRig, drawParticles, updateParticles, drawWeather } from './render.js';
+import { drawSky, drawMountains, drawRoad, drawRivals, drawRig, drawParticles, updateParticles, drawWeather, plumeOf } from './render.js';
 import {
   drawPosTower, drawLapBar, drawSpeed, drawHeatBar, drawElevationRibbon,
   drawEventBanner, drawCreedPlate, drawFloaters, drawIntentCard, drawManifestFooter, drawCountdown,
@@ -216,17 +214,15 @@ function renderRace(race) {
     number: String((race.positions.find((p) => p.rig === race.player) || {}).pos || 8),
     smoke: race.player.heat > 520,
     dust: (race.player.offRoad || race.player.drifting) && race.player.speed > 15,
-    // Speed plume from real pace: wisps at cruise, full near top speed.
-    plume: Math.max(0, Math.min(1, (race.player.speed - 60) / 170))
+    plume: plumeOf(race.player.speed)
       * (race.player.offRoad || race.player.drifting ? 1.25 : 1),
   });
   drawParticles(ctx, game.particles);
   drawWeather(ctx, race, W, H);
   if (race.stripLayout) {
-    // The staged frames' layout (the director flags both staged
-    // races): the strip grammar — thin strips, the headline bare
-    // on the sky, the map floating in the scene, two pills on
-    // the road's axis. The hero keeps the middle of the picture.
+    // The staged frames' layout: the strip grammar — thin strips,
+    // the headline bare on the sky, the map in the scene, two
+    // pills on the road's axis.
     if (race.stripLayout === 'cover') {
       if (race.phase === 'racing' && !race.activeEvent) {
         drawCreedPlate(ctx, race, W);

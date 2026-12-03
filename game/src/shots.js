@@ -1,9 +1,8 @@
 // COASTDOWN — shots.js
 // One job: the ?shot= director. Named scenes over ONE canonical
-// seeded run (seed 1): set up with the game's own functions, play
-// the real simulation, let a real action land, freeze the floaters
-// at a chosen age, draw ONE frame, never start the loop. Nothing
-// is painted on afterwards — every word is the game's own HUD.
+// seeded run (seed 1): set up with the game's own functions,
+// play the real sim, freeze ONE frame, never start the loop.
+// Nothing is painted on afterwards — every word is the game's.
 
 import { CHAMPIONSHIP, DESCENTS, RIGS } from './config.js';
 import { createRace, updateRace, pushFloater, finishRace } from './race.js';
@@ -20,10 +19,9 @@ export function parseShot() {
   return { name: shot, seed: parseInt(params.get('seed') || '1', 10) };
 }
 
-// Autopilot: drives like a decent human — brakes for corners, vents when
-// hot, steers for the racing line. The director and the playtest share it.
-// Braking is distance-based: it brakes when the stopping distance to the
-// next sharp corner runs out, not when it is already inside the corner.
+// Autopilot: drives like a decent human — brakes for corners
+// (distance-based: on stopping distance, not inside the corner),
+// vents when hot, steers for the racing line.
 export function autopilotInput(race) {
   const p = race.player;
   const track = race.track;
@@ -83,32 +81,30 @@ export function setupShot(game, shotName, seed) {
   game.results = [];
 
   if (shotName === 'cover') {
-    // Lap 2/3 on the VALLEY RETURN, P3 about to take P2, discs
-    // glowing red. The freeze sits on the descent's longest gentle
-    // run (curve 1 x14, then the flat SUMMIT RAMP) so the road
-    // axis runs down the frame's middle. (THE COMB's return is
-    // straighter, but its teeth ratchet the far field sideways.)
-    // The return tunnel is behind the camera, a lap away — off
-    // the cover by geometry.
+    // COVER STAGING A (shipped): v14's tense braking moment on
+    // v15's road — lap 2/3, VALLEY RETURN, P3 about to take P2,
+    // discs glowing. The freeze sits on the longest gentle run
+    // so the axis runs down the frame's middle; lift pylons and
+    // the start-light pillar (segment 3, via the lap wrap)
+    // furnish the left verge. (Staging B — a BRAKE OR BEACH
+    // exit-acceleration frame — was built and audited in v16;
+    // A won on furniture, both pills live, disc glow. REPORT.md.)
     const descent = DESCENTS.find((d) => d.id === 'summit');
     const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
     race.phase = 'racing';
     race.countdown = 0;
     // The cover's chase camera (render-only): low, hero centred
-    // on the road axis, FULLY in frame at ~30% width, daylight
-    // palette (view.day); view.cover flags the frame-edge
-    // dressing. playerY 0.76: the staged frames carry an 84px
-    // bottom strip — the hero's wheels must clear it, whole.
+    // on the axis, FULLY in frame at ~30% width, daylight
+    // palette; playerY 0.76 so the wheels clear the bottom strip.
     race.camera = { cameraHeight: 235, horizon: 0.32, playerScale: 1.7, playerY: 0.76, day: true, cover: true };
     // The strip-grammar cover layout (main.js branches on this flag).
     race.stripLayout = 'cover';
     const lapLen = race.track.lapLength;
-    // LAP 1 PASS: this is lap 2; on lap 1 the player arrived at
-    // THE ELBOW too hot and braked HARD through its entry — drive
-    // that pass now so its brake marks are honestly on the road
-    // ahead at the freeze. (The camera sits AT the player and the
-    // first strips project below the frame, so only marks well
-    // ahead — a previous lap's — can ever be seen.)
+    // LAP 1 PASS (staging A): on lap 1 the player arrived at the
+    // return's end too hot and braked HARD through its entry —
+    // drive that pass now so its marks are honestly on the road
+    // ahead at the freeze (only a previous lap's marks can show:
+    // the first strips project below the frame).
     race.player.z = 44 * 25;
     race.player.dist = race.player.z;
     race.player.speed = 55;
@@ -134,9 +130,8 @@ export function setupShot(game, shotName, seed) {
     race.raceTime = 49.3;
     race.bestLap = 47.8;
     race.lastLap = 49.26;
-    // Keep the staged window free of event noise: only events more than
-    // 500 m down the road stay; anything already passed would fire
-    // instantly in the played sim.
+    // Keep the staged window free of event noise: only events
+    // more than 500 m down the road stay.
     race.events = race.events.filter((e) => e.at > race.player.z + 500);
     // The field around the player: P1 ahead on the axis' right (the
     // chase the rival card names), P2 just ahead to be taken, the
@@ -158,16 +153,14 @@ export function setupShot(game, shotName, seed) {
       { rig: race.rivals[5], pos: 7, gap: 4.2 },
       { rig: race.rivals[6], pos: 8, gap: 5.0 },
     ];
-    // Play the real sim 1.5 s: the player carries speed past P2,
-    // then brakes, discs cooking — the fade warning and the
-    // overtake floater are the sim's own, the only two voices
-    // the cover's middle band carries.
+    // Play the real sim 1.5 s: speed past P2, then brake, discs
+    // cooking — the fade warning and overtake floater are the
+    // sim's own, the only two voices the middle band carries.
     let tick = 0;
     const driver = () => {
       tick++;
-      // A HARD brake on the axis for the whole final approach —
-      // the freeze catches the hero mid-brake at the mouth of
-      // the zone his lap-1 pass printed ahead of him.
+      // A HARD brake on the axis for the whole final approach:
+      // the freeze catches the hero mid-brake.
       return { steer: 0, brake: 0.85, vent: false, chute: false };
     };
     simulateRace(race, 45, driver);
@@ -179,10 +172,8 @@ export function setupShot(game, shotName, seed) {
   }
 
   if (shotName === 'book') {
-    // THE DESCENT BOOK: the roster document, drawn straight
-    // from the config data — it needs no race at all. (It
-    // replaces the old grid shot, the weakest of the four
-    // frames; the grid still opens every live race.)
+    // THE DESCENT BOOK: the roster document, from config data —
+    // it needs no race at all.
     game.screen = 'book';
     game.staged = true;
     return null;
@@ -195,9 +186,8 @@ export function setupShot(game, shotName, seed) {
     race.phase = 'racing';
     race.countdown = 0;
     const lapLen = race.track.lapLength;
-    // PREVIOUS-LAP PASS (the cover's device): on lap 2 the player
-    // braked hard for THE SLEEPING GIANT — those marks are printed
-    // on the road ahead in this lap-3 frame.
+    // PREVIOUS-LAP PASS: on lap 2 the player braked hard for
+    // THE SLEEPING GIANT — those marks print ahead in this frame.
     race.player.z = lapLen + 26 * 25;
     race.player.dist = race.player.z;
     race.player.speed = 52;
@@ -215,9 +205,8 @@ export function setupShot(game, shotName, seed) {
     }
     race.floaters = [];
     race.fadeWarned = false;
-    // The pass consumed the shadow event's trigger (it fires on
-    // z >= its mark) — reset the flags so the staged sim fires it
-    // for real, as before.
+    // The pass consumed the shadow event's trigger — reset the
+    // flags so the staged sim fires it for real.
     race.events.forEach((e) => { e.done = false; e.announced = false; });
     race.player.z = 2 * lapLen + 900;
     race.player.dist = race.player.z;
@@ -229,9 +218,8 @@ export function setupShot(game, shotName, seed) {
     race.raceTime = 198.4;
     race.bestLap = 46.2;
     race.shadow.distance = 240;
-    // Only the shadow itself may fire in the staged window; the other
-    // events stay scheduled further down the road (or not at all). The
-    // announce fires 300 m ahead, so the margin is 400 m.
+    // Only the shadow may fire in the staged window; other events
+    // stay further down the road (announce fires 300 m ahead).
     race.events = race.events.filter((e) => e.id === 'shadow' || e.at > race.player.z + 400);
     placeRival(race, 0, 30, 0.3, 39, 500);
     placeRival(race, 1, -25, -0.4, 40, 480);
@@ -240,8 +228,8 @@ export function setupShot(game, shotName, seed) {
     placeRival(race, 4, -260, 0.5, 36, 200);
     placeRival(race, 5, -350, -0.4, 35, 160);
     placeRival(race, 6, -440, 0.2, 34, 120);
-    // Baseline positions from the staged placement, so the sim's first
-    // comparison is against the true staged field — no phantom overtake.
+    // Baseline positions from the staged placement — no phantom
+    // overtake on the sim's first comparison.
     race.positions = [
       { rig: race.rivals[0], pos: 1, gap: 0 },
       { rig: race.player, pos: 2, gap: 0.7 },

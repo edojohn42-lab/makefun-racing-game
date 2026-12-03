@@ -305,17 +305,3 @@ export function finishRace(race, eaten) {
   race.money += 60 + pts * 4;
   return race;
 }
-
-export function championshipPoints(results) {
-  const table = new Map();
-  for (const r of results) {
-    for (const [name, pts] of r.points) {
-      table.set(name, (table.get(name) || 0) + pts);
-    }
-  }
-  return [...table.entries()].sort((a, b) => b[1] - a[1]);
-}
-
-export function roundLabel(round) {
-  return CHAMPIONSHIP[round - 1].label;
-}

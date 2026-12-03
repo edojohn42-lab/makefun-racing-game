@@ -50,17 +50,31 @@ export function drawSky(ctx, width, height, descent, raceTime, shadowOn, view) {
     ctx.fillStyle = sky[2];
     ctx.fillRect(0, horizonY * 0.77, width, horizonY * 0.23 + 2);
   }
-  // Sun: halo disc + solid core; staged views ride it lower, in frame.
+  // Sun: a radial glow (hot gold heart, the grade's pink rim),
+  // then the solid core. Staged views ride it lower, in frame.
   const sunX = width * 0.78;
   const sunY = (view ? horizonY - height * 0.17 : height * 0.16) + Math.sin(raceTime * 0.05) * 4;
-  ctx.fillStyle = 'rgba(255,120,190,0.35)';
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, view ? 70 : 88, 0, Math.PI * 2);
-  ctx.fill();
+  const glowR = view ? 200 : 240;
+  const glow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, glowR);
+  glow.addColorStop(0, 'rgba(255,196,120,0.55)');
+  glow.addColorStop(0.35, 'rgba(255,120,190,0.26)');
+  glow.addColorStop(1, 'rgba(255,120,190,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(sunX - glowR, sunY - glowR, glowR * 2, glowR * 2);
   ctx.fillStyle = '#ffedb8';
   ctx.beginPath();
   ctx.arc(sunX, sunY, 36, 0, Math.PI * 2);
   ctx.fill();
+  // Cloud bands: soft veils in the grade's pinks, hash-strung,
+  // drifting a breath with time — weather, not wallpaper.
+  ctx.fillStyle = 'rgba(255,190,220,0.15)';
+  for (let i = 0; i < 4; i++) {
+    const cw = width * (0.26 + hash01(i * 7 + 3) * 0.22);
+    const cx = ((hash01(i * 13 + 5) * width * 1.3 + raceTime * (2 + i)) % (width + cw)) - cw / 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, horizonY * (0.15 + i * 0.18) + hash01(i * 29 + 1) * 14, cw / 2, 7 + hash01(i * 41 + 2) * 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (shadowOn) {
     // The terminator wall: two flat dusk-violet bands, hard lower edge;
     // staged views compress it so the race keeps the frame.
@@ -83,6 +97,7 @@ export function drawMountains(ctx, width, height, descent, offsetX, horizonY, vi
   // compress the range and add a third ridge; daylight lifts ridges sunward.
   const layers = view
     ? [
+        { base: -22, amp: 128, drop: -6, shadeF: view.day ? 1.52 : 1.6, bottom: 24 },
         { base: 0, amp: 92, drop: 0, shadeF: view.day ? 1.28 : 1.35, bottom: 40 },
         { base: 26, amp: 56, drop: 14, shadeF: view.day ? 1.02 : 0.9, bottom: 56 },
         { base: 54, amp: 36, drop: 28, shadeF: view.day ? 0.85 : 0.62, bottom: 76 },
@@ -92,6 +107,7 @@ export function drawMountains(ctx, width, height, descent, offsetX, horizonY, vi
         { base: 26, amp: 70, drop: 14, shadeF: 0.9, bottom: 40 },
       ];
   const rock = view && view.day ? gradeDay(descent.rock) : descent.rock;
+  const haze = view && view.day ? gradeDay(descent.sky[1]) : descent.sky[1];
   for (let layer = 0; layer < layers.length; layer++) {
     const L = layers[layer];
     const base = horizonY + L.base;
@@ -107,16 +123,26 @@ export function drawMountains(ctx, width, height, descent, offsetX, horizonY, vi
     ctx.closePath();
     ctx.fillStyle = shade(rock, L.shadeF);
     ctx.fill();
-    // Snow caps share the ridge's hash, so a cap sits on its own peak.
-    if (layer === 0) {
+    // Haze: a veil of sky light at the ridge's foot, deepest on
+    // the far ranges — the ranges recede, not stack.
+    if (layer < layers.length - 1) {
+      ctx.globalAlpha = 0.20 - layer * 0.045;
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, horizonY + L.bottom - 30, width, 30);
+      ctx.globalAlpha = 1;
+    }
+    // Snow caps share the ridge's hash (a cap sits on its own
+    // peak); the second range caps only its highest teeth.
+    if (layer <= 1) {
+      const capW = layer === 0 ? 14 : 9;
       ctx.fillStyle = 'rgba(255,250,240,0.85)';
       for (let x = 0; x <= width; x += step) {
-        const h = hash01(Math.floor((x + offsetX * 0.35) / step) + layer * 977);
-        if (h > 0.62) {
+        const h = hash01(Math.floor((x + offsetX * (layer + 1) * 0.35) / step) + layer * 977);
+        if (h > (layer === 0 ? 0.62 : 0.78)) {
           ctx.beginPath();
-          ctx.moveTo(x - 14, base - h * amp);
-          ctx.lineTo(x, base - h * amp - 16);
-          ctx.lineTo(x + 14, base - h * amp);
+          ctx.moveTo(x - capW, base - h * amp);
+          ctx.lineTo(x, base - h * amp - capW * 1.15);
+          ctx.lineTo(x + capW, base - h * amp);
           ctx.closePath();
           ctx.fill();
         }
@@ -131,6 +157,12 @@ function shade(hex, factor) {
   const g = Math.min(255, Math.round(((n >> 8) & 255) * factor));
   const b = Math.min(255, Math.round((n & 255) * factor));
   return `rgb(${r},${g},${b})`;
+}
+
+// Speed plume from real pace: wisps from 30 m/s, full at 75 — the
+// game's hard cap is 78. Render-only; the sim never reads it.
+export function plumeOf(speed) {
+  return Math.max(0, Math.min(1, (speed - 30) / 45));
 }
 
 // The daylight grade (v13, the user's colour direction): staged day
@@ -182,10 +214,9 @@ function trackFurniture(track) {
     if (cornerStart[idx]) { d = 0; cc = segs[idx].curve; cn = segs[idx].note; } else if (d !== Infinity) d++;
     if (i < len) { toCorner[idx] = d; cornerCurve[idx] = cc; cornerName[idx] = cn; }
   }
-  // The racing line: the curve smoothed over the corner's whole arc
-  // (running in from 6 segments back, out to 10 ahead), turned into a
-  // lateral offset — the line enters wide, clips the inside, exits wide.
-  // The same inside the AI steers for (rivals.js: -curve * 0.1).
+  // The racing line: the curve smoothed over the corner's arc
+  // (6 back, 10 ahead) as a lateral offset — wide in, clip, wide
+  // out. The same inside the AI steers for (rivals.js).
   const lineOff = new Array(len).fill(0);
   for (let i = 0; i < len; i++) {
     let s = 0;
@@ -225,6 +256,21 @@ function signPlate(ctx, cx, top, w, h, str, fs) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(str, cx, top + h / 2 + 1);
+}
+
+// A stone house in the descent's rock: two flat bands and a
+// pitched roof — the marshal hut and the finish lodges share it.
+// bf is the body fraction of the house's height; the roof rides
+// from there to the top.
+function stoneHouse(ctx, cx, baseY, w, h, rock, bf) {
+  ctx.fillStyle = shade(rock, 1.02);
+  ctx.fillRect(cx - w / 2, baseY - h * bf, w, h * bf * 0.5);
+  ctx.fillStyle = shade(rock, 0.85);
+  ctx.fillRect(cx - w / 2, baseY - h * bf * 0.5, w, h * bf * 0.5);
+  ctx.fillStyle = '#3a2e22';
+  quad(ctx,
+    cx - w * 0.58, baseY - h * bf, cx + w * 0.58, baseY - h * bf,
+    cx + w * 0.34, baseY - h, cx - w * 0.34, baseY - h);
 }
 
 // A road-surface quad between lateral fractions f1..f2 of one strip
@@ -284,6 +330,12 @@ export function drawRoad(ctx, race, width, height, view) {
     const p1 = project({ x: x, y: y1, z: segZ1 }, cameraZ, cameraX, cameraY, width, height, horizonY);
     const p2 = project({ x: x + dx * 2, y: y2, z: segZ2 }, cameraZ, cameraX, cameraY, width, height, horizonY);
     proj[DRAW_DISTANCE - 1 - n] = { x: p1.x, y: p1.y, w: p1.w, scale: p1.scale };
+    // Per-strip shorthands the furniture pass shares: the capped
+    // strip width, and the two occlusion tests (fog wall, tunnel
+    // portal) nearly every roadside block repeats.
+    const fw = Math.min(p1.w, 520);
+    const noFog = !(fog && n > 30);
+    const clear = noFog && !(portalNear && n > portalN);
     const grassAlt = ((baseIndex + n) % 2 === 0);
     // Daylight grass: graded plum, tones close (1.20/1.10) — a murmur, not herringbone.
     const grass = day
@@ -295,39 +347,32 @@ export function drawRoad(ctx, race, width, height, view) {
     // Cliff dressing on sharp sections: rock shoulder outside the exposed
     // edge, then dark ground falling away (side = barrier-post convention).
     const sharpHere = Math.abs(seg.curve) >= 4;
-    if (sharpHere && !(fog && n > 30)) {
+    if (sharpHere && noFog) {
       const side = seg.curve > 0 ? -1 : 1;
       ctx.fillStyle = shade(rockG, 0.8);
-      quad(ctx,
-        p1.x + side * p1.w, p1.y, p1.x + side * p1.w * 1.5, p1.y,
-        p2.x + side * p2.w * 1.5, p2.y, p2.x + side * p2.w, p2.y);
+      trap(ctx, p1, p2, side, side * 1.5);
       ctx.fillStyle = shade(groundG, 0.42);
-      quad(ctx,
-        p1.x + side * p1.w * 1.5, p1.y, p1.x + side * p1.w * 3.4, p1.y,
-        p2.x + side * p2.w * 3.4, p2.y, p2.x + side * p2.w * 1.5, p2.y);
+      trap(ctx, p1, p2, side * 1.5, side * 3.4);
       // Retaining wall on the inside: coursed stone holding the road up.
       ctx.fillStyle = shade(rockG, 0.95);
       quad(ctx,
         p1.x - side * p1.w, p1.y, p1.x - side * p1.w, p1.y - p1.w * 0.09,
         p2.x - side * p2.w, p2.y - p2.w * 0.09, p2.x - side * p2.w, p2.y);
     }
-    // Road surface: ONE tone per view — no per-segment alternation, so
-    // the ribbon reads as a single smooth sheet (the alternating pair
-    // sawed at the edges on every curve). Slow resurfacing blocks (six
-    // segments, faint) carry the surface's history instead.
+    // Road surface: ONE tone per view — no per-segment alternation
+    // (the alternating pair sawed at the edges on every curve). Its
+    // only features: racing line, brake marks, camber, sun falloff.
     ctx.fillStyle = day ? '#9585a9' : '#484440';
     trap(ctx, p1, p2, -1, 1);
-    if (!(fog && n > 30)) {
-      const tone = hash01(Math.floor(segIdx / 6) * 17 + 5);
-      if (tone > 0.66 || tone < 0.33) {
-        const aL = day ? 0.03 : 0.05;
-        const aD = day ? 0.028 : 0.045;
-        ctx.fillStyle = tone > 0.66 ? `rgba(255,250,235,${aL})` : `rgba(10,8,6,${aD})`;
-        trap(ctx, p1, p2, -1, 1);
-      }
-      // Camber: on a bend the surface tilts to its inside — the inside
-      // third shades down, the outside third catches the light, so a
-      // sweeper reads banked instead of flat.
+    // Rumble proximity for this strip (sharp corner or its entry).
+    const sharp = Math.abs(seg.curve) >= 4;
+    const entry = furn.toCorner[segIdx] >= 1 && furn.toCorner[segIdx] <= 4;
+    // The plain edge goes down NOW, in the road's own tone, widened
+    // to ±1.05 so strip-shear wedges land on road tone, not verge.
+    if (!sharp && !entry) trap(ctx, p1, p2, -1.05, 1.05);
+    if (noFog) {
+      // Camber: the inside third shades down, the outside catches
+      // the light — a sweeper reads banked instead of flat.
       if (Math.abs(seg.curve) >= 2) {
         const inS = seg.curve > 0 ? -1 : 1;
         ctx.fillStyle = 'rgba(24,10,44,0.10)';
@@ -335,17 +380,15 @@ export function drawRoad(ctx, race, width, height, view) {
         ctx.fillStyle = 'rgba(255,240,210,0.05)';
         trap(ctx, p1, p2, Math.min(-inS, -inS * 0.3), Math.max(-inS, -inS * 0.3));
       }
-      // Sun falloff (day): the low sun stands right of frame — the road's
-      // right shoulder runs lighter, its left falls into violet shade.
+      // Sun falloff (day): right shoulder lighter, left in violet shade.
       if (day) {
         ctx.fillStyle = 'rgba(255,214,150,0.05)';
-        trap(ctx, p1, p2, 0.35, 1);
+        trap(ctx, p1, p2, 0.35, 1.05);
         ctx.fillStyle = 'rgba(26,10,52,0.07)';
-        trap(ctx, p1, p2, -1, -0.45);
+        trap(ctx, p1, p2, -1.05, -0.45);
       }
-      // The racing line: two dark tyre tracks straddling the smoothed
-      // line offset, continuous strip to strip — darkening where the
-      // corner works them (|offset| grows into the apex).
+      // The racing line: two dark tyre tracks straddling the
+      // smoothed line offset, darkening toward the apex.
       const lo1 = furn.lineOff[segIdx];
       const lo2 = furn.lineOff[(segIdx + 1) % segs.length];
       const la = (day ? 0.13 : 0.2) + Math.abs(lo1) * 0.12;
@@ -355,11 +398,16 @@ export function drawRoad(ctx, race, width, height, view) {
           p1.x + (lo1 + sgn * 0.15) * p1.w, p1.y, p1.x + (lo1 + sgn * 0.33) * p1.w, p1.y,
           p2.x + (lo2 + sgn * 0.33) * p2.w, p2.y, p2.x + (lo2 + sgn * 0.15) * p2.w, p2.y);
       }
-      // Brake marks: dark twin streaks where a braking rig's heat
-      // climbed (race.marks, laid by updateRace from the brake
-      // state). Each end is projected at its true z — strip 0
-      // starts behind the camera plane, so f-interpolated corners
-      // would land off-frame; the near end clips ahead of it.
+      // The line's polish: a narrow sheen riding the sun side of
+      // the rubber — the groove the field has buffed bright.
+      ctx.fillStyle = `rgba(255,240,220,${day ? 0.05 : 0.03})`;
+      quad(ctx,
+        p1.x + (lo1 + 0.02) * p1.w, p1.y, p1.x + (lo1 + 0.13) * p1.w, p1.y,
+        p2.x + (lo2 + 0.13) * p2.w, p2.y, p2.x + (lo2 + 0.02) * p2.w, p2.y);
+      // Brake marks: twin streaks where a braking rig's heat
+      // climbed (race.marks, from updateRace). Each end projects
+      // at its true z — strip 0 starts behind the camera plane,
+      // so the near end clips ahead of it.
       const mk = race.marks ? race.marks.get(segIdx) : null;
       if (mk) {
         const rd = playerZ - (playerZ % SEGMENT_LENGTH) + n * SEGMENT_LENGTH;
@@ -381,16 +429,21 @@ export function drawRoad(ctx, race, width, height, view) {
         }
       }
     }
-    // Edge strips: red/white rumble on sharp corners and their entries
-    // (alternating, as real rumble paint does); elsewhere ONE continuous
-    // pale edge — no per-segment alternation to chevron the ribbon.
-    const sharp = Math.abs(seg.curve) >= 4;
-    const entry = furn.toCorner[segIdx] >= 1 && furn.toCorner[segIdx] <= 4;
-    ctx.fillStyle = sharp || entry
-      ? (segIdx % 2 === 0 ? '#c93b2e' : '#f2ede2')
-      : day ? '#e0d0f0' : '#ccc5b4';
-    trap(ctx, p1, p2, -1, -0.94);
-    trap(ctx, p1, p2, 0.94, 1);
+    // Edge strips: red/white rumble on sharp corners and entries,
+    // drawn over the features. Straights' edges went down with the
+    // road body, in the road's own tone.
+    if (sharp || entry) {
+      ctx.fillStyle = segIdx % 2 === 0 ? '#c93b2e' : '#f2ede2';
+      trap(ctx, p1, p2, -1, -0.94);
+      trap(ctx, p1, p2, 0.94, 1);
+    }
+    // The edge glow (day views): a thin luminous seam where road
+    // meets verge — painted light, stepped like all road paint.
+    if (day && !sharp && !entry) {
+      ctx.fillStyle = 'rgba(255,150,205,0.28)';
+      trap(ctx, p1, p2, -1.0, -0.975);
+      trap(ctx, p1, p2, 0.975, 1.0);
+    }
     // Centre dashes worn by a per-segment hash: some fade, some rub short —
     // the same wear every lap.
     if (segIdx % 2 === 0) {
@@ -413,25 +466,17 @@ export function drawRoad(ctx, race, width, height, view) {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    // THE PLUNGE bridge (GOAT'S ELBOW, segments 40-47): stone
-    // parapets on both edges, a lit coping line on top, and the
-    // gorge's shade falling away below the right edge.
-    if (track.descent.id === 'goat' && segIdx >= 40 && segIdx <= 47 && !(fog && n > 30)) {
-      ctx.fillStyle = shade(rockG, 0.5);
-      quad(ctx,
-        p1.x + p1.w, p1.y, p1.x + p1.w * 2.6, p1.y + p1.w * 0.4,
-        p2.x + p2.w * 2.6, p2.y + p2.w * 0.4, p2.x + p2.w, p2.y);
+    // Reflector studs: cat's-eyes along both edges every fourth
+    // segment — small, regular, size capped near the camera.
+    if (segIdx % 4 === 0 && noFog && n <= 60) {
+      ctx.fillStyle = 'rgba(255,244,200,0.85)';
       for (const sgn of [-1, 1]) {
-        ctx.fillStyle = shade(rockG, 0.95);
-        quad(ctx,
-          p1.x + sgn * p1.w, p1.y, p1.x + sgn * p1.w, p1.y - p1.w * 0.075,
-          p2.x + sgn * p2.w, p2.y - p2.w * 0.075, p2.x + sgn * p2.w, p2.y);
-        ctx.fillStyle = shade(rockG, 1.25);
-        quad(ctx,
-          p1.x + sgn * p1.w, p1.y - p1.w * 0.075, p1.x + sgn * p1.w, p1.y - p1.w * 0.095,
-          p2.x + sgn * p2.w, p2.y - p2.w * 0.095, p2.x + sgn * p2.w, p2.y - p2.w * 0.075);
+        const sw = Math.min(9, Math.max(1.5, p1.w * 0.012));
+        ctx.fillRect(p1.x + sgn * p1.w * 0.93 - sw / 2, p1.y - sw, sw, sw);
       }
     }
+    // (v14's PLUNGE bridge block stood here, gated on a descent
+    // id no descent carries; removed as dead code in v15.)
     // Cliff barrier posts on the hairpin side.
     if (sharp && hash01(baseIndex + n) > 0.45) {
       const side = seg.curve > 0 ? -1 : 1;
@@ -440,29 +485,24 @@ export function drawRoad(ctx, race, width, height, view) {
       ctx.fillRect(bx - 3, p1.y - Math.max(4, p1.w * 0.06), 6, Math.max(4, p1.w * 0.06));
     }
     // Drop line: thin dark seam where the road edge meets the cliff.
-    if (sharpHere && !(fog && n > 30)) {
+    if (sharpHere && noFog) {
       const side = seg.curve > 0 ? -1 : 1;
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      quad(ctx,
-        p1.x + side * p1.w, p1.y, p1.x + side * p1.w * 1.045, p1.y,
-        p2.x + side * p2.w * 1.045, p2.y, p2.x + side * p2.w, p2.y);
+      trap(ctx, p1, p2, side, side * 1.045);
     }
-    // Distance boards: 100 m / 50 m before a corner start (toCorner 4 / 2),
-    // gentle run-in only; the number is real section data; anchored to the
-    // strip's true edge (the size cap shapes the board, never its footing).
+    // Distance boards: 100 m / 50 m before a corner start (toCorner
+    // 4 / 2), gentle run-in only; the number is real section data.
     const toCorner = furn.toCorner[segIdx];
-    if ((toCorner === 4 || toCorner === 2) && Math.abs(seg.curve) < 4 && n <= 48 && !(fog && n > 30)
-      && !(portalNear && n > portalN)) {
-      const fw = Math.min(p1.w, 520);
+    if ((toCorner === 4 || toCorner === 2) && Math.abs(seg.curve) < 4 && n <= 48 && clear) {
       const bSide = furn.cornerCurve[segIdx] > 0 ? -1 : 1;
       const bx = p1.x + bSide * p1.w * 1.15;
-      // Board size follows the strip's projected scale; capped flat, a far
-      // board on a folded strip ballooned into a billboard.
+      // Board size follows the strip's projected scale, capped —
+      // uncapped, a far board on a folded strip ballooned.
       const bw = Math.max(10, Math.min(96, fw * 0.3, p1.w * 0.075));
       const bh = bw * 0.58;
       const postH = bh * 0.85;
       if (bx > -60 && bx < width + 60 && p1.y > 0 && p1.y < height + 40) {
-        ctx.fillStyle = '#2c2620';
+        ctx.fillStyle = '#2e1c58';
         ctx.fillRect(bx - Math.max(1.5, bw * 0.035), p1.y - postH, Math.max(3, bw * 0.07), postH);
         signPlate(ctx, bx, p1.y - postH - bh, bw, bh,
           bh >= 13 ? String(toCorner * SEGMENT_LENGTH) : '', Math.round(bh * 0.62));
@@ -470,16 +510,14 @@ export function drawRoad(ctx, race, width, height, view) {
     }
     // Corner banner: on the 100 m board's segment, opposite verge — a pole
     // and cloth printing the corner's own name from the section data.
-    if (toCorner === 4 && Math.abs(seg.curve) < 4 && n <= 48 && !(fog && n > 30)
-      && !(portalNear && n > portalN)) {
-      const fw = Math.min(p1.w, 520);
+    if (toCorner === 4 && Math.abs(seg.curve) < 4 && n <= 48 && clear) {
       const bSide = furn.cornerCurve[segIdx] > 0 ? 1 : -1;
       const bx = p1.x + bSide * p1.w * 1.15;
       const bw = Math.max(10, Math.min(110, fw * 0.3));
       const bh = bw * 0.58;
       const poleH = bh * 2.7;
       if (bx > -60 && bx < width + 60 && p1.y > 0 && p1.y < height + 40) {
-        ctx.fillStyle = '#2c2620';
+        ctx.fillStyle = '#2e1c58';
         ctx.fillRect(bx - Math.max(1.5, bw * 0.035), p1.y - poleH, Math.max(3, bw * 0.07), poleH);
         // The cloth hangs from the pole toward the road, in frame either side.
         const clothW = bw * 1.55;
@@ -490,9 +528,7 @@ export function drawRoad(ctx, race, width, height, view) {
     }
     // Marshal tower: 150 m out (toCorner 6), opposite the boards — scaffold,
     // platform board printing the real metres to the corner.
-    if (toCorner === 6 && Math.abs(seg.curve) < 4 && n <= 48 && !(fog && n > 30)
-      && !(portalNear && n > portalN)) {
-      const fw = Math.min(p1.w, 520);
+    if (toCorner === 6 && Math.abs(seg.curve) < 4 && n <= 48 && clear) {
       const tSide = furn.cornerCurve[segIdx] > 0 ? 1 : -1;
       const tx = p1.x + tSide * p1.w * 1.18;
       const tw = Math.max(12, Math.min(150, fw * 0.42, p1.w * 0.11));
@@ -500,7 +536,7 @@ export function drawRoad(ctx, race, width, height, view) {
       const bh = tw * 0.52;
       if (tx > -80 && tx < width + 80 && p1.y > 0 && p1.y < height + 40) {
         const legW = Math.max(2, tw * 0.07);
-        ctx.fillStyle = '#2c2620';
+        ctx.fillStyle = '#2e1c58';
         ctx.fillRect(tx - tw * 0.32, p1.y - th + bh, legW, th - bh);
         ctx.fillRect(tx + tw * 0.32 - legW, p1.y - th + bh, legW, th - bh);
         ctx.fillRect(tx - tw * 0.32, p1.y - th * 0.45, tw * 0.64, legW);
@@ -513,50 +549,78 @@ export function drawRoad(ctx, race, width, height, view) {
           tx + tw * 0.38, p1.y - th - tw * 0.2, tx - tw * 0.38, p1.y - th - tw * 0.2);
       }
     }
-    // Roadside trees on gentle stretches.
-    if (Math.abs(seg.curve) < 2 && hash01(baseIndex + n + 5000) > 0.72) {
-      const side = hash01(baseIndex + n + 9000) > 0.5 ? -1 : 1;
-      const tx = p1.x + side * p1.w * (1.5 + hash01(baseIndex + n) * 0.8);
-      const th = Math.max(3, p1.w * 0.35);
-      ctx.fillStyle = day ? '#4a3488' : '#2e2a5e';
-      ctx.beginPath();
-      ctx.moveTo(tx, p1.y - th);
-      ctx.lineTo(tx - th * 0.5, p1.y);
-      ctx.lineTo(tx + th * 0.5, p1.y);
-      ctx.closePath();
-      ctx.fill();
+    // Roadside pines on gentle stretches: two tiers, hash sizes,
+    // a companion when the hash runs high — wooded, not sprinkled.
+    if (Math.abs(seg.curve) < 2 && noFog) {
+      const th1 = hash01(baseIndex + n + 5000);
+      if (th1 > 0.66) {
+        const side = hash01(baseIndex + n + 9000) > 0.5 ? -1 : 1;
+        const off = 1.5 + hash01(baseIndex + n) * 0.8;
+        ctx.fillStyle = day ? '#4a3488' : '#2e2a5e';
+        const pine = (po, ps) => {
+          const tx = p1.x + side * p1.w * po;
+          const th = Math.max(3, p1.w * 0.35 * ps);
+          for (let t = 0; t < 2; t++) {
+            ctx.beginPath();
+            ctx.moveTo(tx, p1.y - th * (0.62 + t * 0.38));
+            ctx.lineTo(tx - th * (0.46 - t * 0.16), p1.y - th * t * 0.38);
+            ctx.lineTo(tx + th * (0.46 - t * 0.16), p1.y - th * t * 0.38);
+            ctx.closePath();
+            ctx.fill();
+          }
+        };
+        pine(off, 0.85 + th1 * 0.5);
+        if (th1 > 0.88) pine(off + 0.38, 0.55);
+      }
     }
-    // Tunnel mouth where the VALLEY RETURN begins, only when the strip reads
-    // at a distance: mid-range, its folded width spans the frame as a wall.
-    if (furn.returnStart[segIdx] && p2.w >= 40 && p2.w <= 430) {
+    // Banner poles on the straights: pole and cloth in the
+    // descent's colours, gold-banded — a dressed course.
+    if (segIdx % 16 === 8 && Math.abs(seg.curve) < 2 && n <= 44 && clear) {
+      const bSide = hash01(segIdx) > 0.5 ? -1 : 1;
+      const bx = p1.x + bSide * p1.w * 1.28;
+      const bw = Math.max(6, Math.min(44, fw * 0.14));
+      const bh = bw * 2.1;
+      if (bx > -50 && bx < width + 50 && p1.y > 0 && p1.y < height + 40) {
+        const cx0 = bSide > 0 ? bx : bx - bw;
+        ctx.fillStyle = '#2e1c58';
+        ctx.fillRect(bx - Math.max(1.5, bw * 0.08), p1.y - bh, Math.max(3, bw * 0.16), bh);
+        ctx.fillStyle = shade(rockG, 1.25);
+        ctx.fillRect(cx0, p1.y - bh, bw, bh * 0.78);
+        ctx.fillStyle = '#d9a441';
+        ctx.fillRect(cx0, p1.y - bh * 0.30, bw, Math.max(1.5, bh * 0.05));
+        ctx.fillStyle = '#f5efdd';
+        ctx.fillRect(cx0, p1.y - bh * 0.92, bw, Math.max(1.5, bh * 0.05));
+      }
+    }
+    // Tunnel mouth where the VALLEY RETURN begins, only when the
+    // strip reads at a distance. Cover views add a crush guard:
+    // folded into the horizon (strip a few px tall) the face would
+    // erupt out of proportion — it needs real strip height.
+    if (furn.returnStart[segIdx] && p2.w >= 40 && p2.w <= 430
+      && !(view && view.cover && p1.y - p2.y < 6)) {
       const fw = Math.min(p2.w, 340);
       const halfW = fw * 1.3;
       const portalH = Math.min(p2.w * 0.52, 175);
       const top = p2.y - portalH;
-      // Rock face in the descent's sunlit rock; only the mouth may be black —
-      // a dark face reads as a black slab at judge size.
+      // Rock face in sunlit rock; only the mouth may be black.
       ctx.fillStyle = shade(rockG, 1.02);
       ctx.fillRect(p2.x - halfW, top, halfW * 2, portalH * 0.45);
       ctx.fillStyle = shade(rockG, 0.85);
       ctx.fillRect(p2.x - halfW, top + portalH * 0.45, halfW * 2, portalH * 0.55);
-      // The mouth: an arch inside the face, pale rim where the cut catches light.
+      // The mouth: an arch inside the face, pale rim where the
+      // cut catches light. One path, filled then stroked.
       const oh = fw * 0.94;
       const archY = top + portalH * 0.2;
-      ctx.fillStyle = '#14100c';
       ctx.beginPath();
       ctx.moveTo(p2.x - oh, p2.y);
       ctx.lineTo(p2.x - oh, archY);
       ctx.ellipse(p2.x, archY, oh, portalH * 0.2, 0, Math.PI, 0);
       ctx.lineTo(p2.x + oh, p2.y);
       ctx.closePath();
+      ctx.fillStyle = '#14100c';
       ctx.fill();
       ctx.strokeStyle = shade(rockG, 1.3);
       ctx.lineWidth = Math.max(2, fw * 0.012);
-      ctx.beginPath();
-      ctx.moveTo(p2.x - oh, p2.y);
-      ctx.lineTo(p2.x - oh, archY);
-      ctx.ellipse(p2.x, archY, oh, portalH * 0.2, 0, Math.PI, 0);
-      ctx.lineTo(p2.x + oh, p2.y);
       ctx.stroke();
       // Inside: the tunnel road runs on, lit by receding lamps.
       ctx.fillStyle = '#2a241d';
@@ -569,32 +633,20 @@ export function drawRoad(ctx, race, width, height, view) {
       ctx.fill();
       ctx.fillStyle = '#ffd9a0';
       const lw = Math.max(2, fw * 0.02);
-      ctx.fillRect(p2.x - oh * 0.7 - lw / 2, top + portalH * 0.34, lw, lw * 1.6);
-      ctx.fillRect(p2.x + oh * 0.7 - lw / 2, top + portalH * 0.34, lw, lw * 1.6);
-      ctx.fillRect(p2.x - oh * 0.42 - lw / 2, top + portalH * 0.26, lw * 0.8, lw * 1.3);
-      ctx.fillRect(p2.x + oh * 0.42 - lw / 2, top + portalH * 0.26, lw * 0.8, lw * 1.3);
-      ctx.fillRect(p2.x - lw / 2, top + portalH * 0.2, lw * 0.7, lw * 1.1);
+      // Lamp specs: [lateral, height, width, drop] — pairs receding.
+      for (const [ox, oy, sw, sh] of [[-0.7, 0.34, 1, 1.6], [0.7, 0.34, 1, 1.6], [-0.42, 0.26, 0.8, 1.3], [0.42, 0.26, 0.8, 1.3], [0, 0.2, 0.7, 1.1]]) {
+        ctx.fillRect(p2.x + ox * oh - lw * sw / 2, top + portalH * oy, lw * sw, lw * sh);
+      }
     }
     // Marshal hut at the corner itself, on the exposed side; its board
     // prints the corner's own name.
-    if (furn.cornerStart[segIdx] && n <= 48 && !(fog && n > 30)
-      && !(portalNear && n > portalN)) {
-      const fw = Math.min(p1.w, 520);
+    if (furn.cornerStart[segIdx] && n <= 48 && clear) {
       const hSide = seg.curve > 0 ? -1 : 1;
       const hx = p1.x + hSide * p1.w * 1.22;
       const hw = Math.max(12, Math.min(170, fw * 0.5, p1.w * 0.13));
       const hh = hw * 0.8;
       if (hx > -100 && hx < width + 100 && p1.y > 0 && p1.y < height + 40) {
-        // Stone body in the descent's rock, two flat bands.
-        ctx.fillStyle = shade(rockG, 1.02);
-        ctx.fillRect(hx - hw / 2, p1.y - hh * 0.66, hw, hh * 0.33);
-        ctx.fillStyle = shade(rockG, 0.85);
-        ctx.fillRect(hx - hw / 2, p1.y - hh * 0.33, hw, hh * 0.33);
-        // Pitched roof.
-        ctx.fillStyle = '#3a2e22';
-        quad(ctx,
-          hx - hw * 0.58, p1.y - hh * 0.66, hx + hw * 0.58, p1.y - hh * 0.66,
-          hx + hw * 0.34, p1.y - hh, hx - hw * 0.34, p1.y - hh);
+        stoneHouse(ctx, hx, p1.y, hw, hh, rockG, 0.66);
         // Lit window slit and dark door, when big enough to read.
         if (hw >= 26) {
           ctx.fillStyle = '#ffd9a0';
@@ -611,17 +663,15 @@ export function drawRoad(ctx, race, width, height, view) {
         }
       }
     }
-    // Cable-lift pylons climbing beside SUMMIT DROP (every 8th
-    // segment, on the exposed left verge — the side this renderer
-    // can see): A-frame legs and a crossarm in indigo silhouette;
-    // their tops are collected for the cable pass.
-    if (track.descent.id === 'summit' && segIdx % 8 === 4 && n <= 60
-      && !(fog && n > 30) && !(portalNear && n > portalN)) {
+    // Cable-lift pylons beside SUMMIT DROP (every 8th segment,
+    // left verge): A-frames in lit indigo, sun-side edges rimmed
+    // warm; tops collected for the cable pass.
+    if (track.descent.id === 'summit' && segIdx % 8 === 4 && n <= 60 && clear) {
       const px = p1.x - p1.w * 1.35;
       const ph = Math.min(p1.w * 0.16, 120);
       if (ph >= 12 && px > -80 && px < width + 80 && p1.y > 0 && p1.y < height + 40) {
         const lw = Math.max(1.5, p1.w * 0.008);
-        ctx.strokeStyle = '#251448';
+        ctx.strokeStyle = '#38226e';
         ctx.lineWidth = lw;
         ctx.beginPath();
         ctx.moveTo(px - p1.w * 0.06, p1.y);
@@ -635,6 +685,8 @@ export function drawRoad(ctx, race, width, height, view) {
         ctx.beginPath();
         ctx.moveTo(px, p1.y - ph);
         ctx.lineTo(px + p1.w * 0.10, p1.y - ph);
+        ctx.moveTo(px + p1.w * 0.06, p1.y);
+        ctx.lineTo(px, p1.y - ph);
         ctx.stroke();
         liftTops.push({ seg: segIdx, x: px, y: p1.y - ph });
       }
@@ -642,22 +694,14 @@ export function drawRoad(ctx, race, width, height, view) {
     // The finish lodges: three stone lodges on the left verge just
     // before the lap line (anchored to segment 62's projection) —
     // the hamlet the descent ends in, windows lit at any hour.
-    if (segIdx === 62 && n <= 40 && !(fog && n > 30)
-      && !(portalNear && n > portalN)) {
+    if (segIdx === 62 && n <= 40 && clear) {
       const specs = [[1.45, 0.34], [1.95, 0.26], [2.5, 0.19]];
       for (const [off, sc] of specs) {
         const lx = p1.x - p1.w * off;
         const lw2 = Math.max(10, Math.min(190, p1.w * sc));
         const lh = lw2 * 0.72;
         if (lx < -120 || lx > width + 120 || p1.y < 0 || p1.y > height + 40) continue;
-        ctx.fillStyle = shade(rockG, 1.02);
-        ctx.fillRect(lx - lw2 / 2, p1.y - lh * 0.62, lw2, lh * 0.31);
-        ctx.fillStyle = shade(rockG, 0.85);
-        ctx.fillRect(lx - lw2 / 2, p1.y - lh * 0.31, lw2, lh * 0.31);
-        ctx.fillStyle = '#3a2e22';
-        quad(ctx,
-          lx - lw2 * 0.58, p1.y - lh * 0.62, lx + lw2 * 0.58, p1.y - lh * 0.62,
-          lx + lw2 * 0.34, p1.y - lh, lx - lw2 * 0.34, p1.y - lh);
+        stoneHouse(ctx, lx, p1.y, lw2, lh, rockG, 0.62);
         if (lw2 >= 24) {
           ctx.fillStyle = '#ffd9a0';
           ctx.fillRect(lx - lw2 * 0.28, p1.y - lh * 0.44, lw2 * 0.13, lh * 0.16);
@@ -665,11 +709,8 @@ export function drawRoad(ctx, race, width, height, view) {
         }
       }
     }
-    // (No gantry at corner starts: on a folded ribbon it floated over the
-    // mountains as a billboard — corners announce from the roadside.)
-    // Start gantry over the lap line (segment 0): descent name on the cloth,
-    // light pods printing the race's real light state. Cover view: only the
-    // first occurrence (the folded second projects as a slab across the sky).
+    // Start gantry over the lap line (segment 0): descent name on
+    // the cloth, light pods printing the race's real light state.
     if (segIdx === 0 && n > 0 && p2.w >= 60 && p2.w <= 700 && !(portalNear && portalN < n)
       && !(view && view.cover && n > 64)) {
       const postL = p2.x - p2.w * 1.03;
@@ -679,10 +720,12 @@ export function drawRoad(ctx, race, width, height, view) {
         const postTop = p2.y - beamH;
         const postW = Math.max(3, p2.w * 0.028);
         const beamT = Math.max(6, p2.w * 0.05);
-        ctx.fillStyle = '#2c2620';
+        ctx.fillStyle = '#2e1c58';
         ctx.fillRect(postL - postW / 2, postTop, postW, beamH);
         ctx.fillRect(postR - postW / 2, postTop, postW, beamH);
         ctx.fillRect(postL, postTop, postR - postL, beamT);
+        ctx.fillStyle = 'rgba(255,214,150,0.4)';
+        ctx.fillRect(postL, postTop, postR - postL, Math.max(1, beamT * 0.18));
         const clothH = beamH * 0.42;
         ctx.fillStyle = '#251448';
         ctx.fillRect(p2.x - p2.w * 0.98, postTop + beamT, p2.w * 1.96, clothH);
@@ -712,117 +755,77 @@ export function drawRoad(ctx, race, width, height, view) {
             for (let i = 0; i < 3; i++) {
               const cy = podTop + podR * (1.3 + i * 2.2);
               if (i < litCount) {
-                ctx.fillStyle = goState ? 'rgba(87,227,137,0.3)' : 'rgba(227,63,46,0.3)';
-                ctx.beginPath();
-                ctx.arc(px, cy, podR * 1.5, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.fillStyle = goState ? '#57e389' : '#e33f2e';
-              } else {
-                ctx.fillStyle = '#3a3733';
+                puffAt(ctx, px, cy, podR * 1.5, podR * 1.5,
+                  goState ? 'rgba(87,227,137,0.3)' : 'rgba(227,63,46,0.3)');
               }
-              ctx.beginPath();
-              ctx.arc(px, cy, podR * 0.8, 0, Math.PI * 2);
-              ctx.fill();
+              puffAt(ctx, px, cy, podR * 0.8, podR * 0.8,
+                i < litCount ? (goState ? '#57e389' : '#e33f2e') : '#3a3733');
             }
           }
         }
       }
     }
     // The start-light pillar beside the grid (segment 3, left
-    // verge, mid-grid): a trackside post whose lamps run the
-    // sim's real start sequence — reds counting the countdown
-    // down, green at GO, dark once the field is away. (The
-    // over-road form is the gantry above, with the same state.)
-    if (segIdx === 3 && n > 0 && !(fog && n > 30) && !(portalNear && portalN < n)) {
-      const fw = Math.min(p1.w, 520);
+    // verge): its lamps run the sim's real start sequence — reds
+    // count the countdown down, green at GO, dark once away.
+    if (segIdx === 3 && n > 0 && noFog && !(portalNear && portalN < n)) {
       const px = p1.x - p1.w * 1.14;
       const ph = fw * 0.42;
       if (px > -40 && px < width + 40 && p1.y > 0 && p1.y < height + 60) {
-        ctx.fillStyle = '#2c2620';
+        ctx.fillStyle = '#2e1c58';
         ctx.fillRect(px - Math.max(1.5, fw * 0.012), p1.y - ph, Math.max(3, fw * 0.024), ph);
         const hw2 = Math.max(8, fw * 0.075);
         const hh2 = ph * 0.52;
-        ctx.fillStyle = '#14100c';
+        ctx.fillStyle = '#1d1140';
         ctx.fillRect(px - hw2 / 2, p1.y - ph, hw2, hh2);
+        ctx.fillStyle = 'rgba(255,214,150,0.45)';
+        ctx.fillRect(px + hw2 / 2 - Math.max(1, hw2 * 0.1), p1.y - ph, Math.max(1, hw2 * 0.1), hh2);
         const reds = race.phase === 'countdown' ? Math.min(3, Math.ceil(race.countdown)) : 0;
         const green = race.phase === 'racing' && race.raceTime < 2.5;
         for (let i = 0; i < 4; i++) {
           const cy = p1.y - ph + hh2 * (0.16 + i * 0.225);
           const lit = i < 3 ? i < reds : green;
-          ctx.fillStyle = lit ? (i < 3 ? '#e33f2e' : '#57e389') : '#3a3733';
-          ctx.beginPath();
-          ctx.arc(px, cy, Math.max(1.5, hw2 * 0.30), 0, Math.PI * 2);
-          ctx.fill();
+          const lr = Math.max(1.5, hw2 * 0.30);
+          puffAt(ctx, px, cy, lr, lr, lit ? (i < 3 ? '#e33f2e' : '#57e389') : '#3a3733');
         }
       }
     }
     x += dx;
     dx += seg.curve * 0.9;
   }
-  // Near masses cropping out of frame (day views): the world continues past
-  // the picture — a ridge shoulder left, a big pine right. Drawn last in
-  // the road pass, behind every sprite and plate.
+  // Near masses cropping out of frame (day views): a ridge
+  // shoulder left, big pines right — the world continues past
+  // the picture. Drawn last in the road pass, behind sprites.
   if (day) {
     const rock = rockG;
-    // Left shoulder: grass crest over a rock face, horizon to bottom corner.
+    // Shoulder masses: grass crest over a rock face, horizon to
+    // bottom corner; the cover adds the mirrored right one, the
+    // start frame keeps the single shoulder.
     const shX = width * 0.225;
     const shY = horizonY + height * 0.028;
-    ctx.fillStyle = shade(groundG, 1.18);
-    ctx.beginPath();
-    ctx.moveTo(0, shY);
-    ctx.lineTo(shX, height + 4);
-    ctx.lineTo(shX - 22, height + 4);
-    ctx.lineTo(0, shY + 20);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = shade(rock, 0.95);
-    ctx.beginPath();
-    ctx.moveTo(0, shY + 20);
-    ctx.lineTo(shX - 22, height + 4);
-    ctx.lineTo(0, height + 4);
-    ctx.closePath();
-    ctx.fill();
-    // The cover balances the axis with a matching right shoulder; the start
-    // frame keeps the single shoulder.
-    if (view.cover) {
+    const shoulder = (sgn) => {
+      const ex = sgn > 0 ? 0 : width;
+      const ix = sgn > 0 ? shX : width - shX;
       ctx.fillStyle = shade(groundG, 1.18);
       ctx.beginPath();
-      ctx.moveTo(width, shY);
-      ctx.lineTo(width - shX, height + 4);
-      ctx.lineTo(width - shX + 22, height + 4);
-      ctx.lineTo(width, shY + 20);
+      ctx.moveTo(ex, shY);
+      ctx.lineTo(ix, height + 4);
+      ctx.lineTo(ix - sgn * 22, height + 4);
+      ctx.lineTo(ex, shY + 20);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = shade(rock, 0.95);
       ctx.beginPath();
-      ctx.moveTo(width, shY + 20);
-      ctx.lineTo(width - shX + 22, height + 4);
-      ctx.lineTo(width, height + 4);
+      ctx.moveTo(ex, shY + 20);
+      ctx.lineTo(ix - sgn * 22, height + 4);
+      ctx.lineTo(ex, height + 4);
       ctx.closePath();
       ctx.fill();
-    }
-    // Two small pines on the crest, shrinking with distance.
-    for (const t of [0.3, 0.55]) {
-      const px = shX * t;
-      const py = shY + (height - shY) * t;
-      const ph = 58 * (1 - t * 0.35);
-      ctx.fillStyle = '#5a4632';
-      ctx.fillRect(px - 2, py - ph * 0.18, 4, ph * 0.18);
-      ctx.fillStyle = '#3c2a70';
-      ctx.beginPath();
-      ctx.moveTo(px, py - ph);
-      ctx.lineTo(px - ph * 0.34, py - ph * 0.3);
-      ctx.lineTo(px + ph * 0.34, py - ph * 0.3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(px, py - ph * 0.78);
-      ctx.lineTo(px - ph * 0.42, py - ph * 0.08);
-      ctx.lineTo(px + ph * 0.42, py - ph * 0.08);
-      ctx.closePath();
-      ctx.fill();
-    }
-    // Right pines, cropped by the frame edge; plates draw over their feet.
+    };
+    shoulder(1);
+    if (view.cover) shoulder(-1);
+    // Pines: two small ones on the left crest, two big ones
+    // cropped by the right frame edge; plates draw over their feet.
     const pine = (cx, baseY, topY, wBase, fill) => {
       const tiers = 3;
       ctx.fillStyle = '#5a4632';
@@ -842,6 +845,11 @@ export function drawRoad(ctx, race, width, height, view) {
         ctx.fill();
       }
     };
+    for (const t of [0.3, 0.55]) {
+      const px = shX * t;
+      const py = shY + (height - shY) * t;
+      pine(px, py, py - 58 * (1 - t * 0.35), 58 * (1 - t * 0.35) * 0.84, '#3c2a70');
+    }
     pine(width * 0.878, height + 4, height * 0.56, 120, '#3c2a70');
     pine(width * 0.968, height + 4, height * 0.44, 185, '#4a3488');
   }
@@ -878,10 +886,12 @@ export function drawRoad(ctx, race, width, height, view) {
       ctx.moveTo(cx, cy);
       ctx.lineTo(cx, cy + ch * 0.3);
       ctx.stroke();
-      ctx.fillStyle = '#251448';
+      ctx.fillStyle = '#38226e';
       ctx.fillRect(cx - cw / 2, cy + ch * 0.3, cw, ch * 0.7);
       ctx.fillStyle = '#ffd9a0';
       ctx.fillRect(cx - cw * 0.3, cy + ch * 0.45, cw * 0.6, ch * 0.25);
+      ctx.fillStyle = 'rgba(255,214,150,0.5)';
+      ctx.fillRect(cx + cw / 2 - 1.5, cy + ch * 0.3, 1.5, ch * 0.7);
     }
   }
   proj.reverse();
@@ -893,6 +903,14 @@ function hashStr(s) {
   let n = 7;
   for (let i = 0; i < s.length; i++) n = (n * 31 + s.charCodeAt(i)) >>> 0;
   return n;
+}
+
+// One soft ellipse of glow/smoke/dust, filled in the given style.
+function puffAt(ctx, x, y, rx, ry, style) {
+  ctx.fillStyle = style;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -909,11 +927,11 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-// A gravity rig as a low, wide SPORTS COUPE, rear-dominant: light deck
-// over a darker band, a spoiler blade on stands, haunches over arched
-// rear wheels, tail lights, exhausts. Marks: livery, number roundel,
-// discs glowing with heat. Cues: dust when wide/drifting, smoke when
-// the discs cook (>560), a speed plume at pace (drawn first).
+// A gravity rig as a low, wide SPORTS COUPE, rear-dominant:
+// deck, glasshouse, spoiler blade, haunches, segmented light
+// bar, gold trim, spoked wheels, discs glowing with heat.
+// Cues: dust when wide/drifting, smoke when the discs cook
+// (>560), a speed plume at pace.
 export function drawRig(ctx, x, y, scale, rig, opts) {
   const w = 190 * scale;
   const h = 100 * scale;
@@ -938,62 +956,34 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.translate(x, y);
   // Heat under-glow on the road when the discs are cooking.
   if (glow > 0.45) {
-    ctx.fillStyle = `rgba(255,90,20,${0.22 * glow})`;
-    ctx.beginPath();
-    ctx.ellipse(0, h * 0.47, w * 0.46, h * 0.07, 0, 0, Math.PI * 2);
-    ctx.fill();
+    puffAt(ctx, 0, h * 0.47, w * 0.46, h * 0.07, `rgba(255,90,20,${0.22 * glow})`);
   }
   // Ground shadow pooled under the footprint, thrown to the shade side.
-  ctx.fillStyle = 'rgba(0,0,0,0.38)';
-  ctx.beginPath();
-  ctx.ellipse(-w * 0.03, h * 0.48, w * 0.58, h * 0.08, 0, 0, Math.PI * 2);
-  ctx.fill();
+  puffAt(ctx, -w * 0.03, h * 0.48, w * 0.58, h * 0.08, 'rgba(0,0,0,0.38)');
   // Speed plume: dust/smoke kicked off the rear tyres, growing with
   // pace (opts.plume 0..1 from real speed; dust-tinted when off-road).
-  // Layered puffs trail down and out behind the tyres.
   if (opts.plume > 0.05) {
     const pl = opts.plume;
     const tint = opts.dust ? '216,190,160' : '238,232,244';
     for (const sgn of [-1, 1]) {
-      ctx.fillStyle = `rgba(${tint},${0.16 * pl})`;
-      ctx.beginPath();
-      ctx.ellipse(sgn * w * (0.55 + puff * 0.03), h * 0.44, w * (0.07 + 0.05 * pl), h * (0.05 + 0.04 * pl), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = `rgba(${tint},${0.10 * pl})`;
-      ctx.beginPath();
-      ctx.ellipse(sgn * w * (0.62 + puff * 0.04), h * 0.52, w * (0.11 + 0.07 * pl), h * (0.06 + 0.05 * pl), 0, 0, Math.PI * 2);
-      ctx.fill();
+      puffAt(ctx, sgn * w * (0.55 + puff * 0.03), h * 0.44, w * (0.07 + 0.05 * pl), h * (0.05 + 0.04 * pl), `rgba(${tint},${0.26 * pl})`);
+      puffAt(ctx, sgn * w * (0.62 + puff * 0.04), h * 0.52, w * (0.11 + 0.07 * pl), h * (0.06 + 0.05 * pl), `rgba(${tint},${0.17 * pl})`);
     }
-    ctx.fillStyle = `rgba(${tint},${0.07 * pl})`;
-    ctx.beginPath();
-    ctx.ellipse(0, h * 0.56, w * (0.2 + 0.16 * pl), h * 0.05, 0, 0, Math.PI * 2);
-    ctx.fill();
+    puffAt(ctx, 0, h * 0.56, w * (0.2 + 0.16 * pl), h * 0.05, `rgba(${tint},${0.12 * pl})`);
   }
   // Smoke off the rear corners while the discs cook (body overlaps feet).
   if (opts.smoke || heat > 560) {
     const sa = 0.13 + 0.13 * Math.min(1, (heat - 420) / 380);
-    ctx.fillStyle = `rgba(233,227,219,${sa})`;
-    ctx.beginPath();
-    ctx.ellipse(-w * (0.52 + puff * 0.03), -h * 0.02, w * 0.045, h * 0.075, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * (0.52 + puff * 0.02), -h * 0.02, w * 0.038, h * 0.065, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = `rgba(233,227,219,${sa * 0.55})`;
-    ctx.beginPath();
-    ctx.ellipse(-w * (0.56 + puff * 0.04), -h * 0.2, w * 0.06, h * 0.1, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * (0.56 + puff * 0.03), -h * 0.16, w * 0.05, h * 0.09, 0, 0, Math.PI * 2);
-    ctx.fill();
+    puffAt(ctx, -w * (0.52 + puff * 0.03), -h * 0.02, w * 0.045, h * 0.075, `rgba(233,227,219,${sa})`);
+    puffAt(ctx, w * (0.52 + puff * 0.02), -h * 0.02, w * 0.038, h * 0.065, `rgba(233,227,219,${sa})`);
+    puffAt(ctx, -w * (0.56 + puff * 0.04), -h * 0.2, w * 0.06, h * 0.1, `rgba(233,227,219,${sa * 0.55})`);
+    puffAt(ctx, w * (0.56 + puff * 0.03), -h * 0.16, w * 0.05, h * 0.09, `rgba(233,227,219,${sa * 0.55})`);
   }
   // Dust kicked up at the tyres (off-road or drifting, from state).
   if (opts.dust) {
-    ctx.fillStyle = 'rgba(216,201,170,0.5)';
-    ctx.beginPath();
-    ctx.ellipse(-w * 0.52, h * 0.48, w * (0.09 + puff * 0.04), h * 0.05, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * 0.52, h * 0.48, w * (0.08 + puff * 0.03), h * 0.045, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(216,201,170,0.3)';
-    ctx.beginPath();
-    ctx.ellipse(0, h * 0.5, w * 0.17, h * 0.04, 0, 0, Math.PI * 2);
-    ctx.fill();
+    puffAt(ctx, -w * 0.52, h * 0.48, w * (0.09 + puff * 0.04), h * 0.05, 'rgba(216,201,170,0.5)');
+    puffAt(ctx, w * 0.52, h * 0.48, w * (0.08 + puff * 0.03), h * 0.045, 'rgba(216,201,170,0.5)');
+    puffAt(ctx, 0, h * 0.5, w * 0.17, h * 0.04, 'rgba(216,201,170,0.3)');
   }
   // Tyre shoulders peeking behind the band's sides.
   ctx.fillStyle = '#14120f';
@@ -1027,6 +1017,17 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.moveTo(-0.435 * w, -0.36 * h);
   ctx.lineTo(0.435 * w, -0.36 * h);
   ctx.stroke();
+  // The glasshouse: a defined canopy closing the band-to-face gap —
+  // dark glass inset from the body's sides, its own raking highlight,
+  // and a shut-line where it meets the deck.
+  face([[-0.40, -0.35], [0.40, -0.35], [0.44, -0.085], [-0.44, -0.085]], '#2b2145');
+  face([[-0.28, -0.35], [-0.02, -0.35], [0.15, -0.085], [-0.09, -0.085]], 'rgba(255,246,230,0.16)');
+  ctx.strokeStyle = 'rgba(16,8,26,0.6)';
+  ctx.lineWidth = Math.max(1, w * 0.007);
+  ctx.beginPath();
+  ctx.moveTo(-0.40 * w, -0.35 * h);
+  ctx.lineTo(0.40 * w, -0.35 * h);
+  ctx.stroke();
   // The rear face: one flat plane; lights and roundel are its only marks.
   face([[-0.475, -0.095], [0.475, -0.095], [0.50, 0.36], [-0.50, 0.36]], shade(main, 0.97));
   ctx.strokeStyle = 'rgba(30,18,12,0.45)';
@@ -1038,12 +1039,24 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.lineTo(-0.50 * w, 0.36 * h);
   ctx.closePath();
   ctx.stroke();
-  // Haunches: lit masses swelling over the rear wheels while the face
-  // tapers between them — a coupe's hips, not a slab's corners.
+  // Lower-body shadow band: the face's lower third falls away from
+  // the light before the valance closes the bottom.
+  face([[-0.50, 0.20], [0.50, 0.20], [0.50, 0.345], [-0.50, 0.345]], 'rgba(24,10,30,0.16)');
+  // Haunches: lit masses swelling over the rear wheels — a
+  // coupe's hips, not a slab's corners; shadow below, light cap
+  // above, so the swell reads as volume.
   for (const sgn of [-1, 1]) {
+    ctx.fillStyle = shade(main, 0.62);
+    ctx.beginPath();
+    ctx.ellipse(sgn * w * 0.45, h * 0.17, w * 0.145, h * 0.23, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = shade(main, 1.10);
     ctx.beginPath();
     ctx.ellipse(sgn * w * 0.44, h * 0.13, w * 0.13, h * 0.21, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,246,230,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(sgn * w * 0.42, h * 0.01, w * 0.085, h * 0.085, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   // The spoiler: a thin blade on two short stands at the deck's rear
@@ -1056,7 +1069,35 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   face([[0.595, -0.435], [0.62, -0.435], [0.62, -0.33], [0.595, -0.33]], shade(darkN, 0.5));
   // Pale strip under the blade: light on the face's top edge.
   face([[-0.475, -0.115], [0.475, -0.115], [0.475, -0.095], [-0.475, -0.095]], shade(main, 1.3));
-  // Tail lights: red rectangles in dark housings; they flare while braking.
+  // Gold trim — the livery's jewellery: a bright edge along the
+  // spoiler blade's leading face, a pinstripe under the lights.
+  ctx.strokeStyle = 'rgba(245,184,30,0.85)';
+  ctx.lineWidth = Math.max(1, w * 0.007);
+  ctx.beginPath();
+  ctx.moveTo(-0.60 * w, -0.392 * h);
+  ctx.lineTo(0.60 * w, -0.392 * h);
+  ctx.moveTo(-0.475 * w, 0.215 * h);
+  ctx.lineTo(0.475 * w, 0.215 * h);
+  ctx.stroke();
+  // Panel gaps: boot and fender shut-lines down the face.
+  ctx.strokeStyle = 'rgba(30,18,12,0.35)';
+  ctx.lineWidth = Math.max(1, w * 0.005);
+  ctx.beginPath();
+  for (const sgn of [-1, 1]) {
+    ctx.moveTo(sgn * w * 0.30, -0.09 * h);
+    ctx.lineTo(sgn * w * 0.315, 0.20 * h);
+  }
+  ctx.stroke();
+  // A rival's livery stripe across the face's lower band — the
+  // field's cars wear their colours where the hero wears trim.
+  if (opts.stripe) {
+    face([[-0.49, 0.22], [0.49, 0.22], [0.50, 0.31], [-0.50, 0.31]], shade(main, 1.32));
+  }
+  // The light bar's centre link: a slim red strip joining the
+  // two lenses across the face's middle.
+  face([[-0.14, 0.06], [0.14, 0.06], [0.14, 0.14], [-0.14, 0.14]], '#430d08');
+  face([[-0.14, 0.065], [0.14, 0.065], [0.14, 0.135], [-0.14, 0.135]], braking ? '#e84a38' : '#c93327');
+  // Tail lights: segmented LED bars in dark housings; they flare while braking.
   for (const sgn of [-1, 1]) {
     if (braking) {
       face([[sgn * 0.125, 0.005], [sgn * 0.405, 0.005], [sgn * 0.405, 0.195], [sgn * 0.125, 0.195]], 'rgba(255,64,32,0.3)');
@@ -1064,6 +1105,11 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
     face([[sgn * 0.14, 0.02], [sgn * 0.39, 0.02], [sgn * 0.39, 0.18], [sgn * 0.14, 0.18]], '#430d08');
     face([[sgn * 0.155, 0.035], [sgn * 0.375, 0.035], [sgn * 0.375, 0.165], [sgn * 0.155, 0.165]], braking ? '#ff7a52' : '#ff4a3c');
     face([[sgn * 0.155, 0.035], [sgn * 0.375, 0.035], [sgn * 0.375, 0.065], [sgn * 0.155, 0.065]], 'rgba(255,190,160,0.8)');
+    // Segment dividers: the lens reads as LED cells, not a slab.
+    for (let d = 1; d < 4; d++) {
+      const dx = 0.155 + d * 0.055;
+      face([[sgn * dx, 0.035], [sgn * (dx + 0.012), 0.035], [sgn * (dx + 0.012), 0.165], [sgn * dx, 0.165]], 'rgba(40,6,4,0.55)');
+    }
   }
   // Tyres: black masses at the lower corners — the rig sits ON them.
   ctx.fillStyle = '#1b1917';
@@ -1091,6 +1137,24 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.ellipse(-w * 0.50, h * 0.27, w * 0.074, h * 0.205, 0, 0, Math.PI * 2);
   ctx.ellipse(w * 0.50, h * 0.27, w * 0.074, h * 0.205, 0, 0, Math.PI * 2);
   ctx.stroke();
+  // Wheel detail: a metallic rim ring and five spokes over each
+  // tyre, the glowing disc showing through — machined, not moulded.
+  ctx.strokeStyle = 'rgba(200,205,215,0.55)';
+  ctx.lineWidth = Math.max(1, w * 0.011);
+  for (const sgn of [-1, 1]) {
+    const cx = sgn * w * 0.50;
+    const cy = h * 0.27;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, w * 0.052, h * 0.135, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.5;
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * w * 0.052, cy + Math.sin(a) * h * 0.135);
+    }
+    ctx.stroke();
+  }
   // Wheel arches: a dark lip over each tyre — the tyre tucks under it.
   ctx.strokeStyle = 'rgba(16,10,14,0.85)';
   ctx.lineWidth = Math.max(1.5, w * 0.016);
@@ -1145,15 +1209,10 @@ export function drawRivals(ctx, race, width, height, cam) {
     // A rival close ahead projects huge and below the frame (the camera rides
     // 700 up); anchor it to an on-screen segment beside your own rig.
     const anchored = screenY > height * 0.80 || s > 1.3;
-    // Speed plume from real pace: thin wisps at cruise, full plumes
-    // near the rig's top speed, dust-tinted when it runs wide.
-    const plume = Math.max(0, Math.min(1, (r.speed - 60) / 170))
-      * (Math.abs(r.x) > 1 ? 1.25 : 1);
-    items.push({ r, dz, screenX, screenY, s, anchored, plume });
+    items.push({ r, dz, screenX, screenY, s, anchored });
   }
-  // Anchored rivals stagger by distance in two columns flanking the player's
-  // rig: nearest just ahead of the nose, each next higher, smaller, a step
-  // toward the centre — a duel or grid never hides under the player's rig.
+  // Anchored rivals stagger in two columns flanking the player's rig —
+  // nearest ahead of the nose, each next higher, smaller, nearer centre.
   const view = race.camera || null;
   const pScale = view ? view.playerScale : 1.15;
   const pY = (view ? view.playerY : 0.86) * height;
@@ -1188,9 +1247,9 @@ export function drawRivals(ctx, race, width, height, cam) {
       braking: r.heat > 400,
       number: String((race.positions.find((p) => p.rig === r) || {}).pos || '?'),
       smoke: r.heat > 520,
+      stripe: true,
       dust: (r.offRoad || r.drifting) && r.speed > 15,
-      // Speed plume from real pace: wisps at cruise, full near top speed.
-      plume: Math.max(0, Math.min(1, (r.speed - 60) / 170)) * (r.offRoad || r.drifting ? 1.25 : 1),
+      plume: plumeOf(r.speed) * (r.offRoad || r.drifting ? 1.25 : 1),
     });
     // Name label above the wing; the cover's centre leader goes unlabelled —
     // the rival card names him.
@@ -1233,11 +1292,10 @@ export function updateParticles(particles, dt) {
   return particles.filter((pt) => pt.age < pt.maxAge);
 }
 
-// Weather, drawn only while the sim's event state carries it
-// (the same activeEvent the telegraphs print): mist bands for
-// fog, dust streaks for crosswind, low haze for gravel. Pure
-// functions of raceTime — deterministic. (No rain event exists
-// in the field, so no rain is drawn.)
+// Weather, drawn only while the sim's event state carries it:
+// mist for fog, dust streaks for crosswind, low haze for gravel.
+// Pure functions of raceTime — deterministic. (No rain event
+// exists in the field, so no rain is drawn.)
 export function drawWeather(ctx, race, width, height) {
   const ev = race.activeEvent;
   if (!ev) return;

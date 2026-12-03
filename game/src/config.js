@@ -105,7 +105,7 @@ export const RIGS = [
 
 // ---- rivals: 8 named drivers. trait prints on the results
 // screen and drives one behaviour knob each. next states what
-// stepRival actually does (vent thresholds by trait: HEAT
+// stepRival actually does next; counter is its printed answer. (vent thresholds by trait: HEAT
 // HOARDER 420°, standard 540°, LATE BRAKER 640°; brake zones of
 // 150 × brakeLate metres; brakes fade past 500° for every rig).
 // counter is the player's printed answer.

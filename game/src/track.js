@@ -62,10 +62,6 @@ export function slopeAt(track, distance) {
   return segmentAt(track, distance).slope;
 }
 
-export function heightAt(track, distance) {
-  return segmentAt(track, distance).y;
-}
-
 // The speed a corner asks for, in m/s. Sharp hairpins punish late braking;
 // gentle sweepers reward carrying speed. This is the sealed criterion in
 // numbers: corners that reward braking early.

@@ -1,8 +1,6 @@
 // COASTDOWN — screens.js
-// One job: the screens between races. Title, garage, results, championship
-// ledger, feats. Every screen is canvas-drawn from real game state — the
-// garage prints real stat bars, the ledger prints real points, the results
-// print the race that was actually run.
+// One job: the screens between races. Title, garage, results,
+// championship ledger, feats — all canvas-drawn from real state.
 
 import {
   RIGS, REFITS, FEATS, RIVALS, DESCENTS, CHAMPIONSHIP, MANIFEST_LINE, POINTS_TABLE, EVENTS,
@@ -28,6 +26,15 @@ function plate(ctx, x, y, w, h, fill) {
   ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
 }
 
+// A cream tile with a gold edge — the Descent Book's card stock.
+function tile(ctx, x, y, w, h) {
+  ctx.fillStyle = '#faf4e0';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(245,184,30,0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, w, h);
+}
+
 function text(ctx, str, x, y, size, color, align, bold) {
   ctx.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`;
   ctx.textAlign = align || 'left';
@@ -36,10 +43,10 @@ function text(ctx, str, x, y, size, color, align, bold) {
   ctx.fillText(str, x, y);
 }
 
-// Part pictograms: one canvas vector icon per refit, drawn from
-// the part's identity in its definition — disc, pad, duct, flap,
-// ballast, fins, tyre, coil, frame, paint, scoop, chute. One line
-// weight, the screen's own ink and accent; no images, no emoji.
+// Part pictograms: one canvas vector icon per refit, from the
+// part's identity — disc, pad, duct, flap, ballast, fins, tyre,
+// coil, frame, paint, scoop, chute. One line weight, the
+// screen's own ink and accent; no images, no emoji.
 function drawPartIcon(ctx, id, x, y, s, ink, accent) {
   const u = s / 24;
   ctx.save();
@@ -172,19 +179,16 @@ export function drawTitle(ctx, game, width, height) {
   ctx.lineTo(0, height);
   ctx.closePath();
   ctx.fill();
-  // The road ribbon down the mountain.
-  ctx.strokeStyle = '#1e1038';
-  ctx.lineWidth = 26;
+  // The road ribbon down the mountain: one path, two strokes.
   ctx.beginPath();
   ctx.moveTo(width * 0.5, height * 0.36);
   ctx.bezierCurveTo(width * 0.36, height * 0.55, width * 0.66, height * 0.62, width * 0.5, height);
+  ctx.strokeStyle = '#1e1038';
+  ctx.lineWidth = 26;
   ctx.stroke();
   ctx.strokeStyle = '#e8d44f';
   ctx.lineWidth = 3;
   ctx.setLineDash([18, 18]);
-  ctx.beginPath();
-  ctx.moveTo(width * 0.5, height * 0.36);
-  ctx.bezierCurveTo(width * 0.36, height * 0.55, width * 0.66, height * 0.62, width * 0.5, height);
   ctx.stroke();
   ctx.setLineDash([]);
   // Hero rig, big and unmistakable.
@@ -296,12 +300,9 @@ export function drawGarage(ctx, game, width, height) {
 }
 
 // ---- the results document ----------------------------------------------
-// The results grammar: a magenta-to-indigo gradient, the margin as
-// the headline, a grade medallion, the score lines, a photo-
-// finish inset, and a ledger itemising the score. Scoring pays
-// by position (POINTS_TABLE) plus prize money by formula ($60 +
-// points × $4, in finishRace), so the ledger prints exactly
-// those lines; the feats' road counters print as counts.
+// A magenta-to-indigo gradient, the margin as the headline, a
+// grade medallion, a photo-finish inset, and a ledger itemising
+// the score (the lines finishRace actually pays, nothing else).
 
 const RES_CREAM = '#f7f1de';
 const RES_PALE = '#cdbcf0';
@@ -408,6 +409,12 @@ export function drawResults(ctx, race, game, width, height) {
   ctx.strokeStyle = GOLD;
   ctx.beginPath();
   ctx.arc(mx, my, 78, 0, Math.PI * 2);
+  ctx.stroke();
+  // The medallion's inner ring — struck, not printed.
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(245,184,30,0.55)';
+  ctx.beginPath();
+  ctx.arc(mx, my, 66, 0, Math.PI * 2);
   ctx.stroke();
   ctx.font = `bold 96px ${COND}`;
   ctx.textAlign = 'center';
@@ -588,10 +595,9 @@ export function drawLedger(ctx, game, width, height) {
 }
 
 // ---- THE DESCENT BOOK ----------------------------------------------------
-// The roster document: every rig by silhouette, every descent
-// by its elevation profile, the counted totals in big blocks,
-// the field, the manifest as the footer. Every number derives
-// from the same data the game runs on — the book cannot drift.
+// The roster document: rigs by silhouette, descents by their
+// elevation profiles, counted totals, the field, the manifest
+// as the footer — all from live data.
 
 const BOOK_NAVY = '#22124a';
 const BOOK_TEAL = '#23225d';
@@ -601,10 +607,9 @@ function bookText(ctx, str, x, y, size, color, align, bold) {
   resText(ctx, str, x, y, size, color, align, bold);
 }
 
-// A rig's side profile in its own colour — the programme's
-// silhouette. Four body shapes, one per shape in the rig data, all
-// drawn as the SAME low wide coupe as drawRig: deck line low, a
-// spoiler tick at the rear (left), a haunch over the rear wheel.
+// A rig's side profile in its own colour. Four body shapes, one
+// per shape in the rig data, all drawn as the SAME low wide
+// coupe as drawRig: low deck, spoiler tick, haunched rear wheel.
 function rigProfile(ctx, rig, x, y, w, h) {
   const shapes = {
     luge: [[2, 32], [2, 15], [1, 10], [10, 11], [13, 14], [38, 12], [70, 13], [95, 19], [98, 32]],
@@ -649,7 +654,13 @@ function rigProfile(ctx, rig, x, y, w, h) {
 }
 
 export function drawBook(ctx, game, width, height) {
-  ctx.fillStyle = '#2a1150';
+  // The page: a deep violet gradient, darker at the foot — the
+  // almanac is bound, not flat-filled.
+  const bg = ctx.createLinearGradient(0, 0, 0, height);
+  bg.addColorStop(0, '#3a1570');
+  bg.addColorStop(0.55, '#2a1150');
+  bg.addColorStop(1, '#1d0a3d');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
   // Ruled lines, faint — the almanac's page.
   ctx.strokeStyle = 'rgba(255,255,255,0.06)';
@@ -670,11 +681,7 @@ export function drawBook(ctx, game, width, height) {
   RIGS.forEach((rig, i) => {
     const x = 36 + i * (cardW + gap);
     const y = 92;
-    ctx.fillStyle = '#faf4e0';
-    ctx.fillRect(x, y, cardW, 158);
-    ctx.strokeStyle = 'rgba(36,26,18,0.25)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x, y, cardW, 158);
+    tile(ctx, x, y, cardW, 158);
     rigProfile(ctx, rig, x + 14, y + 18, cardW - 28, 84);
     bookText(ctx, rig.name, x + cardW / 2, y + 122, 19, BOOK_NAVY, 'center', true);
     bookText(ctx, `MASS ${rig.mass} · BRAKE ${rig.brake} · COOL ${rig.cooling} · GRIP ${rig.grip}`,
@@ -688,6 +695,8 @@ export function drawBook(ctx, game, width, height) {
     const y = 270;
     ctx.fillStyle = BOOK_TEAL;
     ctx.fillRect(x, y, dW, 188);
+    ctx.fillStyle = GOLD;
+    ctx.fillRect(x, y, dW, 4);
     const corners = d.sections.filter((s) => s.curve !== 0).length;
     const profile = elevationProfile(buildTrack(d));
     const min = Math.min(...profile);
@@ -741,11 +750,7 @@ export function drawBook(ctx, game, width, height) {
   RIVALS.forEach((r, i) => {
     const x = 36 + i * (rW + gap);
     const y = 622;
-    ctx.fillStyle = '#faf4e0';
-    ctx.fillRect(x, y, rW, 82);
-    ctx.strokeStyle = 'rgba(36,26,18,0.25)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x, y, rW, 82);
+    tile(ctx, x, y, rW, 82);
     rigProfile(ctx, { shape: 'tourer', color: r.color }, x + 10, y + 8, rW - 20, 34);
     bookText(ctx, r.name, x + rW / 2, y + 56, 12.5, BOOK_NAVY, 'center', true);
     bookText(ctx, r.trait, x + rW / 2, y + 72, 8.5, '#5a4a72', 'center', true);
