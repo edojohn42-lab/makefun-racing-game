@@ -50,6 +50,7 @@ export function createRace(opts) {
     lap: 1, phase: 'countdown', countdown: 3.2, rng,
     raceTime: 0, lapStart: 0, lastLap: 0, bestLap: 0,
     positions: [], floaters: [], log: [],
+    marks: new Map(), // brake-mark decals by segment (render data only)
     events: scheduleEvents(descent, round, rng),
     activeEvent: null, obstacles: [],
     featsTicked: new Set(), featEvents: [],
@@ -159,6 +160,8 @@ export function updateRace(race, input, dt) {
   }
 
   const speedBeforeStep = p.speed;
+  const prevHeatP = p.heat;
+  const prevHeatR = race.rivals.map((r) => r.heat);
   stepRig(p, race.stats, env, input, dt);
   if (extraAccel > 0) p.speed += extraAccel * dt;
   if (gripScale < 1 && Math.abs(input.steer || 0) > 0.5) p.speed *= 1 - 0.2 * dt;
@@ -180,6 +183,32 @@ export function updateRace(race, input, dt) {
     const gain = slipstreamGain(r, p);
     if (gain > 0) r.speed += gain * dt;
   }
+
+  // Brake marks: in stepRig a rig's heat rises ONLY while it brakes,
+  // so a heat climb since last tick is the brake state itself — lay
+  // the rig's marks on the road at its line. Render data only; the
+  // physics never reads it back, and no RNG is consumed.
+  const layMark = (rig, prevHeat) => {
+    // Heat climbs ~0.2/tick under a light brake, ~0.45+ under a hard
+    // one (measured on the ANVIL): the thresholds sit on that scale.
+    const climb = rig.heat - prevHeat;
+    if (climb < 0.15) return;
+    const d = rig.dist ?? rig.z;
+    const seg = Math.floor(d / 25) % track.segments.length;
+    const f = (d % 25) / 25;
+    let list = race.marks.get(seg);
+    if (!list) { list = []; race.marks.set(seg, list); }
+    const last = list[list.length - 1];
+    if (last && last.x === rig.x && f - last.f1 < 0.34) {
+      last.f1 = f;
+      if (climb >= 0.4) last.s = 1;
+    } else {
+      list.push({ f0: f, f1: f + 0.06, x: rig.x, s: climb >= 0.4 ? 1 : 0.55 });
+      if (list.length > 6) list.shift();
+    }
+  };
+  layMark(p, prevHeatP);
+  race.rivals.forEach((r, i) => layMark(r, prevHeatR[i]));
 
   // Lap counting: lap is the floor of total distance over lap length.
   const lapLen = track.lapLength;

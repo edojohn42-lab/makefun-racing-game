@@ -1,6 +1,7 @@
 // COASTDOWN — main.js
 // One job: boot and the game loop. Owns the screen state machine
-// (title → garage → race → results → ledger), keyboard + mouse
+// (title menu → championship / garage / book / help → race →
+// results → ledger), keyboard + mouse
 // input, particle spawn points, the boot self-check, and the
 // ?shot= / ?autoplay= hooks the director and playtest use.
 
@@ -11,13 +12,13 @@ import {
 } from './config.js';
 import { createRace, updateRace, tickFeat } from './race.js';
 import { buildTrack } from './track.js';
-import { drawSky, drawMountains, drawRoad, drawRivals, drawRig, drawParticles, updateParticles } from './render.js';
+import { drawSky, drawMountains, drawRoad, drawRivals, drawRig, drawParticles, updateParticles, drawWeather } from './render.js';
 import {
   drawPosTower, drawLapBar, drawSpeed, drawHeatBar, drawElevationRibbon,
   drawEventBanner, drawCreedPlate, drawFloaters, drawIntentCard, drawManifestFooter, drawCountdown,
   drawTopStrip, drawBottomStripRace, drawBottomStripShadow, drawShadowHeadline, drawStripMap, drawStripPills,
 } from './hud.js';
-import { drawTitle, drawGarage, drawResults, drawLedger, drawBook } from './screens.js';
+import { drawTitle, drawGarage, drawResults, drawLedger, drawBook, drawHelp } from './screens.js';
 import { initAudio, updateAudio, playBlip, playFanfare, setMuted } from './audio.js';
 import { parseShot, setupShot, autopilotInput } from './shots.js';
 import { mulberry32, hashSeed } from './rng.js';
@@ -28,6 +29,7 @@ const H = 800;
 export const game = {
   time: 0,
   screen: 'title',
+  menuIndex: 0,
   rigIndex: 3,
   refitIndex: 0,
   refits: [],
@@ -96,6 +98,14 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'l' || e.key === 'L') game.screen = 'ledger';
     if (e.key === 'g' || e.key === 'G') game.screen = 'garage';
     if (e.key === 'b' || e.key === 'B') buyRefit();
+    // Main-menu navigation on the keydown edge.
+    if (game.screen === 'title') {
+      if (e.key === 'ArrowDown') game.menuIndex = (game.menuIndex + 1) % 4;
+      if (e.key === 'ArrowUp') game.menuIndex = (game.menuIndex + 3) % 4;
+    }
+    if ((game.screen === 'book' || game.screen === 'help') && e.key === 'Escape') {
+      game.screen = 'title';
+    }
     // Garage picks happen on the keydown edge, not the per-frame poll:
     // a quick tap can fall between two frames and the poll would miss it.
     if (game.screen === 'garage') {
@@ -121,8 +131,15 @@ function buyRefit() {
 function onEnter() {
   initAudio();
   if (game.screen === 'title') {
-    game.screen = 'garage';
-    playBlip(660, 0.12);
+    // The main menu dispatches: championship straight to the
+    // round, the rest to their screens.
+    const pick = game.menuIndex || 0;
+    if (pick === 0) startRound();
+    else if (pick === 1) { game.screen = 'garage'; playBlip(660, 0.12); }
+    else if (pick === 2) { game.screen = 'book'; playBlip(660, 0.12); }
+    else { game.screen = 'help'; playBlip(660, 0.12); }
+  } else if (game.screen === 'book' || game.screen === 'help') {
+    game.screen = 'title';
   } else if (game.screen === 'garage') {
     startRound();
   } else if (game.screen === 'results') {
@@ -199,8 +216,12 @@ function renderRace(race) {
     number: String((race.positions.find((p) => p.rig === race.player) || {}).pos || 8),
     smoke: race.player.heat > 520,
     dust: (race.player.offRoad || race.player.drifting) && race.player.speed > 15,
+    // Speed plume from real pace: wisps at cruise, full near top speed.
+    plume: Math.max(0, Math.min(1, (race.player.speed - 60) / 170))
+      * (race.player.offRoad || race.player.drifting ? 1.25 : 1),
   });
   drawParticles(ctx, game.particles);
+  drawWeather(ctx, race, W, H);
   if (race.stripLayout) {
     // The staged frames' layout (the director flags both staged
     // races): the strip grammar — thin strips, the headline bare
@@ -278,6 +299,8 @@ function frame(now) {
     renderRace(race);
   } else if (game.screen === 'title') {
     drawTitle(ctx, game, W, H);
+  } else if (game.screen === 'help') {
+    drawHelp(ctx, game, W, H);
   } else if (game.screen === 'garage') {
     drawGarage(ctx, game, W, H);
   } else if (game.screen === 'results' && game.race) {

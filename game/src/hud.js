@@ -181,11 +181,10 @@ export function drawEventBanner(ctx, race, width) {
 }
 
 // The creed: the game's whole difference in one glance, printed
-// from live state. There is no engine and nothing to burn for
-// boost — gravity feeds the speed, and brake heat is only ever a
-// threat with one answer: vent, or fade. The headline stands
-// BARE on the sky — heavy condensed caps, cream, a thick dark
-// outline, no plate — and the threat rides a solid red pill.
+// from live state. No engine, nothing to burn for boost — gravity
+// feeds the speed, brake heat is only a threat: vent, or fade.
+// The headline stands BARE on the sky — heavy condensed caps,
+// cream, a thick dark outline — the threat rides a red pill.
 export function drawCreedPlate(ctx, race, width) {
   const p = race.player;
   const seg = race.track.segments[Math.floor(p.z / 25) % race.track.segments.length];
@@ -278,13 +277,11 @@ export function drawManifestFooter(ctx, width, height) {
 
 // ---- the staged frames' strip grammar -------------------------------
 // The staged race frames (cover + shadow): a thin top strip
-// (LAP · POS · FIELD WITHIN left, a short counted manifest
-// centre, the next event's countdown right) and a bottom strip
-// (the rival line as bare text left, speed numeral + heat gauge
-// right) — no corner plates. The shadow frame swaps the rival
-// line for the boss card (medallion, phase line, the shadow's
-// rule in teal). Live play keeps the plate HUD; these never run
-// there.
+// (LAP · POS · FIELD left, a counted manifest centre, the next
+// event's countdown right) and a bottom strip (the rival line
+// as bare text left, speed numeral + heat gauge right) — no
+// corner plates. The shadow frame swaps the rival line for the
+// boss card. Live play keeps the plate HUD; these never run there.
 
 const STRIP_TOP = 62;
 const STRIP_BOT = 84;

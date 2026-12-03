@@ -5,7 +5,7 @@
 // print the race that was actually run.
 
 import {
-  RIGS, REFITS, FEATS, RIVALS, DESCENTS, CHAMPIONSHIP, MANIFEST_LINE, POINTS_TABLE,
+  RIGS, REFITS, FEATS, RIVALS, DESCENTS, CHAMPIONSHIP, MANIFEST_LINE, POINTS_TABLE, EVENTS,
   CORNERS_TOTAL, CHAMPIONSHIP_LAPS, CHAMPIONSHIP_DISTANCE_M, CHAMPIONSHIP_DROP_M, DROP_BY_DESCENT,
 } from './config.js';
 import { buildTrack, elevationProfile } from './track.js';
@@ -34,6 +34,108 @@ function text(ctx, str, x, y, size, color, align, bold) {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color || INK;
   ctx.fillText(str, x, y);
+}
+
+// Part pictograms: one canvas vector icon per refit, drawn from
+// the part's identity in its definition — disc, pad, duct, flap,
+// ballast, fins, tyre, coil, frame, paint, scoop, chute. One line
+// weight, the screen's own ink and accent; no images, no emoji.
+function drawPartIcon(ctx, id, x, y, s, ink, accent) {
+  const u = s / 24;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = accent;
+  ctx.lineWidth = Math.max(1.4, 2 * u);
+  ctx.lineCap = 'round';
+  const circ = (cx, cy, r, fill) => {
+    ctx.beginPath();
+    ctx.arc(cx * u, cy * u, r * u, 0, Math.PI * 2);
+    if (fill) ctx.fill(); else ctx.stroke();
+  };
+  const line = (a, b, c, d) => {
+    ctx.beginPath();
+    ctx.moveTo(a * u, b * u);
+    ctx.lineTo(c * u, d * u);
+    ctx.stroke();
+  };
+  switch (id) {
+    case 'drilled': // a drilled brake disc
+      circ(0, 0, 10); circ(0, 0, 3.4);
+      [[-6, -3], [6, -3], [-6, 3], [6, 3], [0, -6.4], [0, 6.4]].forEach(([hx, hy]) => circ(hx, hy, 1.5, true));
+      break;
+    case 'ceramic': // a pad against its disc
+      circ(-3, 0, 9);
+      ctx.fillRect(1 * u, -7 * u, 8 * u, 14 * u);
+      ctx.strokeRect(1 * u, -7 * u, 8 * u, 14 * u);
+      break;
+    case 'ducts': // a funnel with airflow
+      line(-10, -7, 2, -2.5); line(-10, 7, 2, 2.5); line(2, -2.5, 2, 2.5);
+      line(4, -5, 10, -5); line(5.5, 0, 10, 0); line(4, 5, 10, 5);
+      break;
+    case 'flap': // an aero flap on two struts
+      line(-10, -6, 10, -9); line(-10, -2.5, 10, -5.5);
+      line(-5, -4, -5, 6); line(6, -6.4, 6, 6); line(-9, 8, 10, 8);
+      break;
+    case 'ballast': // a weight plate
+      ctx.strokeRect(-9 * u, -6 * u, 18 * u, 12 * u);
+      circ(0, 0, 2.6);
+      line(-9, -6, 9, -6);
+      break;
+    case 'fins': // cooling fins on a base
+      [-7.5, -2.5, 2.5, 7.5].forEach((fx) => line(fx, -9, fx, 5));
+      line(-10, 8, 10, 8); line(-10, 4.5, 10, 4.5);
+      break;
+    case 'tyres': // a tyre with hub and spokes
+      circ(0, 0, 10); circ(0, 0, 6.6); circ(0, 0, 2.2, true);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        line(Math.cos(a) * 2.4, Math.sin(a) * 2.4, Math.cos(a) * 6.2, Math.sin(a) * 6.2);
+      }
+      break;
+    case 'suspension': // a coil over a damper rod
+      line(0, -10, 0, 10);
+      ctx.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const px = (i % 2 === 0 ? -6 : 6) * u;
+        const py = (-8 + i * 2.7) * u;
+        if (i === 0) ctx.moveTo(0, -9 * u); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      break;
+    case 'frame': // chassis rails and cross members
+      line(-10, -5, 10, -5); line(-10, 5, 10, 5);
+      [-6, 0, 6].forEach((fx) => line(fx, -5, fx, 5));
+      break;
+    case 'paint': // a paint pot and its glow drop
+      ctx.strokeRect(-8 * u, -2 * u, 11 * u, 10 * u);
+      line(-8, -2, 3, -2);
+      ctx.beginPath();
+      ctx.moveTo(7 * u, -9 * u);
+      ctx.quadraticCurveTo(11 * u, -2 * u, 7 * u, 1.5 * u);
+      ctx.quadraticCurveTo(3 * u, -2 * u, 7 * u, -9 * u);
+      ctx.fill();
+      break;
+    case 'scoops': // an intake scoop mouth
+      ctx.beginPath();
+      ctx.moveTo(-9 * u, -8 * u);
+      ctx.quadraticCurveTo(8 * u, -6 * u, 9 * u, 2 * u);
+      ctx.quadraticCurveTo(2 * u, 8 * u, -9 * u, 7 * u);
+      ctx.closePath();
+      ctx.stroke();
+      line(-9, -8, -9, 7);
+      break;
+    case 'chute': // a parachute canopy over its pack
+      ctx.beginPath();
+      ctx.arc(0, -1 * u, 9 * u, Math.PI, 0);
+      ctx.stroke();
+      line(-9, -1, -2.5, 8); line(0, -1, 0, 8); line(9, -1, 2.5, 8);
+      ctx.strokeRect(-3.5 * u, 7 * u, 7 * u, 5 * u);
+      break;
+    default:
+      circ(0, 0, 8);
+  }
+  ctx.restore();
 }
 
 function statBar(ctx, x, y, w, value, max, color) {
@@ -93,11 +195,64 @@ export function drawTitle(ctx, game, width, height) {
   ctx.strokeText('COASTDOWN', width / 2, 150);
   text(ctx, 'NO ENGINE. NO MERCY.', width / 2, 235, 34, GOLD, 'center', true);
   text(ctx, 'GRAVITY IS YOUR MOTOR — NOTHING TO BURN FOR BOOST · HEAT ONLY THREATENS: VENT OR FADE', width / 2, 275, 17, PARCHMENT, 'center', true);
+  // THE MAIN MENU: four working entries over the hero's backdrop,
+  // every count on them read from the data they name.
+  const MENU = [
+    ['CHAMPIONSHIP', `${CHAMPIONSHIP.length} ROUNDS · ${CHAMPIONSHIP_LAPS} LAPS`],
+    ['GARAGE', `${RIGS.length} RIGS · ${REFITS.length} REFITS`],
+    ['THE DESCENT BOOK', `${RIGS.length} SILHOUETTES · ${DESCENTS.length} PROFILES`],
+    ['HOW IT WORKS', 'CONTROLS · HEAT · THE FIELD'],
+  ];
+  MENU.forEach(([label, sub], i) => {
+    const y = 322 + i * 54;
+    const sel = (game.menuIndex || 0) === i;
+    plate(ctx, width / 2 - 250, y, 500, 46, sel ? '#ffe9b0' : 'rgba(30,16,56,0.85)');
+    text(ctx, label, width / 2 - 228, y + 23, 21, sel ? INK : PARCHMENT, 'left', true);
+    text(ctx, sub, width / 2 + 228, y + 23, 12, sel ? TEAL : GOLD, 'right', true);
+    if (sel) text(ctx, '▶', width / 2 - 282, y + 23, 22, GOLD, 'center', true);
+  });
   const pulse = 0.65 + 0.35 * Math.sin(game.time * 3);
   ctx.globalAlpha = pulse;
-  text(ctx, 'PRESS ENTER TO RACE', width / 2, height - 120, 28, PARCHMENT, 'center', true);
+  text(ctx, '↑↓ CHOOSE · ENTER SELECT', width / 2, 552, 16, PARCHMENT, 'center', true);
   ctx.globalAlpha = 1;
   text(ctx, MANIFEST_LINE, width / 2, height - 40, 17, GOLD, 'center', true);
+}
+
+// HOW IT WORKS: the game's own instruction sheet — controls, the
+// heat rule, and the field's nine telegraphed events with their
+// printed counters, all read from the data.
+export function drawHelp(ctx, game, width, height) {
+  ctx.fillStyle = '#2a1150';
+  ctx.fillRect(0, 0, width, height);
+  text(ctx, 'HOW IT WORKS', 36, 56, 54, PARCHMENT, 'left', true);
+  text(ctx, 'NO ENGINE. GRAVITY ONLY. BRAKE HEAT IS THE THREAT.',
+    width - 36, 56, 18, GOLD, 'right', true);
+  const rows = [
+    ['STEER', '← → OR A / D — FOLLOW THE RACING LINE'],
+    ['BRAKE', '↓ · S · SPACE — EVERY BRAKE MAKES HEAT'],
+    ['VENT [Q]', 'DUMP SPEED AT ONCE — BRAKES −40°'],
+    ['CHUTE [C]', 'THE ONE BIG STOP — SPEND IT WELL'],
+    ['THE HEAT RULE', 'PAST 600° THE DISCS FADE — VENT OR SLOW DOWN'],
+    ['THE FIELD', `${RIVALS.length} NAMED RIVALS · 7 RACE, 1 RESTS, ROTATING`],
+    ['POINTS', `BY POSITION — ${POINTS_TABLE.join(' · ')}`],
+    ['THE CAMPAIGN', `${CHAMPIONSHIP.length} ROUNDS · ${CHAMPIONSHIP_LAPS} LAPS · ${CHAMPIONSHIP_DISTANCE_M / 1000} KM · ${CHAMPIONSHIP_DROP_M} M OF DROP`],
+  ];
+  rows.forEach(([k, v], i) => {
+    const y = 128 + i * 40;
+    text(ctx, k, 36, y, 19, GOLD, 'left', true);
+    text(ctx, v, 300, y, 17, PARCHMENT, 'left');
+  });
+  text(ctx, 'THE TELEGRAPHED FIELD — EVERY EVENT ARRIVES WITH ITS ANSWER PRINTED', 36, 486, 19, GOLD, 'left', true);
+  EVENTS.forEach((ev, i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const x = 36 + col * 610;
+    const y = 528 + row * 38;
+    text(ctx, ev.name, x, y, 16, PARCHMENT, 'left', true);
+    text(ctx, ev.counter, x + 210, y, 14, RES_PALE, 'left');
+  });
+  text(ctx, 'ESC / ENTER — BACK TO THE MENU', 36, height - 34, 16, GOLD, 'left', true);
+  text(ctx, MANIFEST_LINE, width - 36, height - 34, 14, RES_PALE, 'right');
 }
 
 export function drawGarage(ctx, game, width, height) {
@@ -130,10 +285,11 @@ export function drawGarage(ctx, game, width, height) {
   REFITS.forEach((r, i) => {
     const y = 156 + i * 32;
     const owned = game.refits.includes(r.id);
-    text(ctx, owned ? '✓' : '○', rx + 16, y, 14, owned ? TEAL : '#5a4a38', 'left', true);
-    text(ctx, r.name, rx + 40, y, 13, owned ? TEAL : INK, 'left', owned);
+    text(ctx, owned ? '✓' : '○', rx + 14, y, 14, owned ? TEAL : '#5a4a38', 'left', true);
+    drawPartIcon(ctx, r.id, rx + 46, y + 3, 21, owned ? TEAL : INK, owned ? GOLD : '#c9b98f');
+    text(ctx, r.name, rx + 68, y, 13, owned ? TEAL : INK, 'left', owned);
     text(ctx, `$${r.cost}`, rx + 300, y, 13, INK, 'right', true);
-    text(ctx, r.desc, rx + 40, y + 13, 10, '#5a4a38', 'left');
+    text(ctx, r.desc, rx + 68, y + 13, 10, '#5a4a38', 'left');
   });
   text(ctx, 'ENTER — START ROUND · F — FEATS · L — LEDGER', 40, height - 40, 16, INK, 'left', true);
   text(ctx, 'ARROWS — PICK RIG · B — BUY SELECTED REFIT', 40, height - 16, 13, '#5a4a38', 'left');
@@ -142,11 +298,10 @@ export function drawGarage(ctx, game, width, height) {
 // ---- the results document ----------------------------------------------
 // The results grammar: a magenta-to-indigo gradient, the margin as
 // the headline, a grade medallion, the score lines, a photo-
-// finish inset, and a ledger that itemises the score. Our
-// scoring pays by finish position (POINTS_TABLE) plus prize
-// money by formula ($60 + points × $4, the award in finishRace),
-// so the ledger prints exactly those lines; the road counters
-// the feats feed on print as counts, never as points.
+// finish inset, and a ledger itemising the score. Scoring pays
+// by position (POINTS_TABLE) plus prize money by formula ($60 +
+// points × $4, in finishRace), so the ledger prints exactly
+// those lines; the feats' road counters print as counts.
 
 const RES_CREAM = '#f7f1de';
 const RES_PALE = '#cdbcf0';
@@ -358,6 +513,15 @@ export function drawResults(ctx, race, game, width, height) {
   // The rig line, then the buttons — real keys, printed honestly.
   const refitLine = game.refits.length ? game.refits.join(' · ').toUpperCase() : 'NONE FITTED';
   resText(ctx, `RIG: ${RIGS[game.rigIndex].name} · REFITS: ${refitLine}`, rx, 664, 14, RES_PALE, 'left', true);
+  // The fitted parts as pictograms, trailing the line that names
+  // them (the staged finish fits none, so the row is live-only).
+  if (game.refits.length) {
+    ctx.font = `bold 14px ${COND}`;
+    const tw = ctx.measureText(`RIG: ${RIGS[game.rigIndex].name} · REFITS: ${refitLine}`).width;
+    game.refits.forEach((id, i) => {
+      drawPartIcon(ctx, id, rx + tw + 22 + i * 28, 664, 16, RES_PALE, GOLD);
+    });
+  }
   const by = 690;
   const bh = 54;
   ctx.fillStyle = GOLD;
@@ -438,13 +602,15 @@ function bookText(ctx, str, x, y, size, color, align, bold) {
 }
 
 // A rig's side profile in its own colour — the programme's
-// silhouette. Four body shapes, one per shape in the rig data.
+// silhouette. Four body shapes, one per shape in the rig data, all
+// drawn as the SAME low wide coupe as drawRig: deck line low, a
+// spoiler tick at the rear (left), a haunch over the rear wheel.
 function rigProfile(ctx, rig, x, y, w, h) {
   const shapes = {
-    luge: [[2, 30], [14, 22], [38, 18], [70, 16], [96, 20], [98, 30]],
-    bruiser: [[4, 32], [4, 12], [30, 8], [34, 2], [58, 2], [64, 8], [92, 10], [96, 32]],
-    dart: [[2, 30], [20, 24], [48, 12], [72, 10], [97, 26], [98, 30]],
-    tourer: [[4, 31], [6, 18], [28, 14], [36, 6], [62, 6], [70, 14], [94, 16], [96, 31]],
+    luge: [[2, 32], [2, 15], [1, 10], [10, 11], [13, 14], [38, 12], [70, 13], [95, 19], [98, 32]],
+    bruiser: [[4, 32], [4, 13], [2, 9], [11, 10], [14, 13], [30, 11], [36, 4], [58, 4], [65, 10], [90, 12], [96, 20], [96, 32]],
+    dart: [[2, 32], [3, 16], [1, 11], [9, 12], [12, 15], [30, 13], [52, 8], [74, 10], [97, 24], [98, 32]],
+    tourer: [[4, 32], [4, 14], [2, 10], [11, 11], [14, 14], [28, 12], [36, 5], [60, 5], [68, 12], [92, 14], [96, 32]],
   };
   const pts = shapes[rig.shape] || shapes.tourer;
   const sx = w / 100;
@@ -459,11 +625,26 @@ function rigProfile(ctx, rig, x, y, w, h) {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+  // Gloss line raking the deck, as on the rear model's lid.
+  ctx.strokeStyle = 'rgba(255,248,235,0.35)';
+  ctx.lineWidth = Math.max(1, h * 0.03);
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.15, y + h * 0.31);
+  ctx.lineTo(x + w * 0.88, y + h * 0.36);
+  ctx.stroke();
   ctx.fillStyle = '#1b1917';
   for (const wx of [0.24, 0.78]) {
     ctx.beginPath();
     ctx.arc(x + w * wx, y + h * 0.78, h * 0.17, 0, Math.PI * 2);
     ctx.fill();
+  }
+  // Arch lips over the wheels — the tyres tuck under them.
+  ctx.strokeStyle = 'rgba(20,12,16,0.55)';
+  ctx.lineWidth = Math.max(1, h * 0.045);
+  for (const wx of [0.24, 0.78]) {
+    ctx.beginPath();
+    ctx.arc(x + w * wx, y + h * 0.78, h * 0.185, Math.PI, Math.PI * 2);
+    ctx.stroke();
   }
 }
 

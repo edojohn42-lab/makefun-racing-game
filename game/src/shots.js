@@ -85,20 +85,17 @@ export function setupShot(game, shotName, seed) {
   if (shotName === 'cover') {
     // Lap 2/3 on the VALLEY RETURN, P3 about to take P2, discs
     // glowing red. The freeze sits on the descent's longest gentle
-    // run (curve 1 for fourteen segments, then the flat SUMMIT
-    // RAMP) so the road axis runs down the middle of the frame
-    // and the scene balances around it. (THE COMB's return is
-    // straighter, but its teeth ratchet the far field sideways;
-    // the SUMMIT run's one-way sweep drifts less.) The return
-    // tunnel is behind the camera; its next mouth is a lap away,
-    // past the portal's draw window — off the cover by geometry.
+    // run (curve 1 x14, then the flat SUMMIT RAMP) so the road
+    // axis runs down the frame's middle. (THE COMB's return is
+    // straighter, but its teeth ratchet the far field sideways.)
+    // The return tunnel is behind the camera, a lap away — off
+    // the cover by geometry.
     const descent = DESCENTS.find((d) => d.id === 'summit');
     const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
     race.phase = 'racing';
     race.countdown = 0;
-    // The cover's chase camera (render-only; the sim never sees
-    // it): low, at road level, the hero centred on the road's
-    // axis and FULLY in frame at ~30% of the width, daylight
+    // The cover's chase camera (render-only): low, hero centred
+    // on the road axis, FULLY in frame at ~30% width, daylight
     // palette (view.day); view.cover flags the frame-edge
     // dressing. playerY 0.76: the staged frames carry an 84px
     // bottom strip — the hero's wheels must clear it, whole.
@@ -106,7 +103,28 @@ export function setupShot(game, shotName, seed) {
     // The strip-grammar cover layout (main.js branches on this flag).
     race.stripLayout = 'cover';
     const lapLen = race.track.lapLength;
-    race.player.z = lapLen + 50 * 25; // segment 50: inside the VALLEY RETURN
+    // LAP 1 PASS: this is lap 2; on lap 1 the player arrived at
+    // THE ELBOW too hot and braked HARD through its entry — drive
+    // that pass now so its brake marks are honestly on the road
+    // ahead at the freeze. (The camera sits AT the player and the
+    // first strips project below the frame, so only marks well
+    // ahead — a previous lap's — can ever be seen.)
+    race.player.z = 44 * 25;
+    race.player.dist = race.player.z;
+    race.player.speed = 55;
+    race.player.heat = 560;
+    race.player.x = 0;
+    const passDriver = (r) => {
+      const seg = Math.floor(r.player.z / 25) % 64;
+      const hot = seg >= 57 && seg <= 70;
+      return { steer: 0, brake: hot ? 0.9 : 0, vent: false, chute: false };
+    };
+    for (let i = 0; i < 1200 && race.player.z < 71 * 25; i++) {
+      updateRace(race, passDriver(race), 1 / 60);
+    }
+    race.floaters = [];
+    race.fadeWarned = false;
+    race.player.z = lapLen + 50 * 25 + 6; // segment 50, just inside it
     race.player.dist = race.player.z;
     race.player.speed = 52;
     race.player.heat = 620;
@@ -140,18 +158,19 @@ export function setupShot(game, shotName, seed) {
       { rig: race.rivals[5], pos: 7, gap: 4.2 },
       { rig: race.rivals[6], pos: 8, gap: 5.0 },
     ];
-    // Play the real sim 1.5 s: the player carries speed past P2 on the
-    // straight, then brakes, discs cooking — the fade warning and the
-    // overtake floater are the sim's own, and they are the only two
-    // voices the cover's middle band carries.
+    // Play the real sim 1.5 s: the player carries speed past P2,
+    // then brakes, discs cooking — the fade warning and the
+    // overtake floater are the sim's own, the only two voices
+    // the cover's middle band carries.
     let tick = 0;
     const driver = () => {
       tick++;
-      return tick <= 45
-        ? { steer: 0, brake: 0.3, vent: false, chute: false }
-        : { steer: 0, brake: 0.65, vent: false, chute: false };
+      // A HARD brake on the axis for the whole final approach —
+      // the freeze catches the hero mid-brake at the mouth of
+      // the zone his lap-1 pass printed ahead of him.
+      return { steer: 0, brake: 0.85, vent: false, chute: false };
     };
-    simulateRace(race, 90, driver);
+    simulateRace(race, 45, driver);
     race.floaters.forEach((f) => { f.age = 0.7; });
     game.screen = 'race';
     game.race = race;
@@ -176,6 +195,30 @@ export function setupShot(game, shotName, seed) {
     race.phase = 'racing';
     race.countdown = 0;
     const lapLen = race.track.lapLength;
+    // PREVIOUS-LAP PASS (the cover's device): on lap 2 the player
+    // braked hard for THE SLEEPING GIANT — those marks are printed
+    // on the road ahead in this lap-3 frame.
+    race.player.z = lapLen + 26 * 25;
+    race.player.dist = race.player.z;
+    race.player.speed = 52;
+    race.player.heat = 540;
+    race.player.x = 0;
+    const passDriver = (r) => {
+      const seg = Math.floor(r.player.z / 25) % 64;
+      // Hard braking pulses, released before the car stalls — a
+      // gravity car has no engine to restart a full stop.
+      const hot = seg >= 42 && seg <= 56 && r.player.speed > 22;
+      return { steer: 0, brake: hot ? 0.85 : 0, vent: false, chute: false };
+    };
+    for (let i = 0; i < 1200 && race.player.z < lapLen + 57 * 25; i++) {
+      updateRace(race, passDriver(race), 1 / 60);
+    }
+    race.floaters = [];
+    race.fadeWarned = false;
+    // The pass consumed the shadow event's trigger (it fires on
+    // z >= its mark) — reset the flags so the staged sim fires it
+    // for real, as before.
+    race.events.forEach((e) => { e.done = false; e.announced = false; });
     race.player.z = 2 * lapLen + 900;
     race.player.dist = race.player.z;
     race.player.speed = 41;
