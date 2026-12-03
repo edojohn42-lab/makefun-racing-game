@@ -1,6 +1,6 @@
 // COASTDOWN — main.js
-// One job: boot and the game loop. Owns the screen state machine,
-// keyboard + mouse input, particle spawn points, the boot
+// Boot and the game loop. Owns the screen state machine,
+// keyboard + mouse input, particle spawn points, boot
 // self-check, and the ?shot= / ?autoplay= hooks.
 
 import {
@@ -44,7 +44,7 @@ export const game = {
   selfCheck: [],
 };
 
-// Boot self-check: every count the title and HUD promise, asserted on load.
+// Boot self-check: every promised count, asserted on load.
 export function runSelfCheck() {
   const problems = [];
   const check = (name, got, want) => {
@@ -57,16 +57,16 @@ export function runSelfCheck() {
   check('rounds', CHAMPIONSHIP.length, PROMISED.rounds);
   check('rivals', RIVALS.length, PROMISED.rivals);
   check('events', EVENTS.length, PROMISED.events);
-  // The manifest's big totals, recomputed from the data they describe.
+  // Manifest totals, recomputed from the data they describe.
   check('corners', CORNERS_TOTAL, PROMISED.corners);
   check('laps', CHAMPIONSHIP_LAPS, PROMISED.laps);
   check('distanceM', CHAMPIONSHIP_DISTANCE_M, PROMISED.distanceM);
   check('dropM', CHAMPIONSHIP_DROP_M, PROMISED.dropM);
-  // Every descent's sections must fill exactly one lap.
+  // Every descent's sections fill exactly one lap.
   for (const d of DESCENTS) {
     const total = d.sections.reduce((s, x) => s + x.n, 0);
     if (total !== 64) problems.push(`${d.name}: sections fill ${total} segments, need 64`);
-    // The printed drop must match the track model's own integral.
+    // Printed drop must match the track model's integral.
     const modelled = buildTrack(d).totalDrop;
     if (Math.abs(modelled - DROP_BY_DESCENT[d.id]) > 0.01) {
       problems.push(`${d.name}: drop prints ${DROP_BY_DESCENT[d.id]}, track falls ${modelled}`);
@@ -104,8 +104,8 @@ window.addEventListener('keydown', (e) => {
     if ((game.screen === 'book' || game.screen === 'help') && e.key === 'Escape') {
       game.screen = 'title';
     }
-    // Garage picks happen on the keydown edge, not the per-frame poll:
-    // a quick tap can fall between two frames and the poll would miss it.
+    // Garage picks on the keydown edge, not the per-frame poll:
+    // a quick tap can fall between frames; the poll would miss it.
     if (game.screen === 'garage') {
       if (e.key === 'ArrowRight') game.rigIndex = (game.rigIndex + 1) % RIGS.length;
       if (e.key === 'ArrowLeft') game.rigIndex = (game.rigIndex - 1 + RIGS.length) % RIGS.length;
@@ -129,7 +129,7 @@ function buyRefit() {
 function onEnter() {
   initAudio();
   if (game.screen === 'title') {
-    // The main menu dispatches: championship straight to the
+    // Main menu dispatches: championship straight to the
     // round, the rest to their screens.
     const pick = game.menuIndex || 0;
     if (pick === 0) startRound();
@@ -198,15 +198,15 @@ function spawnParticles(race, dt) {
 
 function renderRace(race) {
   const descent = race.descent;
-  // The director's camera, when a staged frame sets one (race.camera):
-  // a lower, closer chase view. Live play never sets it.
+  // Director's camera, when a staged frame sets one (race.camera):
+  // a lower, closer chase view. Live play never sets one.
   const view = race.camera || null;
   drawSky(ctx, W, H, descent, game.time, race.shadow.active && race.round === 7, view);
   const roadX = race.track.segments[Math.floor(race.player.z / 25) % race.track.segments.length].roadX;
   drawMountains(ctx, W, H, descent, roadX, view ? view.horizon * H : H * 0.52, view);
   const cam = drawRoad(ctx, race, W, H, view);
   drawRivals(ctx, race, W, H, cam);
-  // The player rig: big, low, centre-bottom, discs glowing with heat.
+  // Player rig: big, low, centre-bottom, discs glowing.
   const braking = !!(keys.ArrowDown || keys.s || keys[' ']);
   drawRig(ctx, W / 2, view ? view.playerY * H : H * 0.86, view ? view.playerScale : 1.15, RIGS[game.rigIndex], {
     heat: race.player.heat,
@@ -220,8 +220,8 @@ function renderRace(race) {
   drawParticles(ctx, game.particles);
   drawWeather(ctx, race, W, H);
   if (race.stripLayout) {
-    // The staged frames' layout: the strip grammar — thin strips,
-    // the headline bare on the sky, the map in the scene, two
+    // Staged frames' layout: strip grammar — thin strips,
+    // headline bare on the sky, map in the scene, two
     // pills on the road's axis.
     if (race.stripLayout === 'cover') {
       if (race.phase === 'racing' && !race.activeEvent) {
@@ -237,8 +237,8 @@ function renderRace(race) {
     else drawBottomStripShadow(ctx, race, W, H);
     drawStripPills(ctx, race, W, H);
   } else {
-    // HUD: corners only, road never covered. When staged, the bottom panels
-    // lift above the manifest footer strip instead of colliding with it.
+    // HUD: corners only, road never covered. When staged, panels
+    // lift above the manifest footer instead of colliding.
     const lift = game.staged ? 30 : 0;
     drawPosTower(ctx, race, 16, 12);
     drawLapBar(ctx, race, W);
@@ -246,8 +246,8 @@ function renderRace(race) {
     drawSpeed(ctx, race, W, H, lift);
     drawHeatBar(ctx, race, W, H, lift);
     drawEventBanner(ctx, race, W);
-    // The staged frames carry the creed plate in the banner's slot whenever
-    // no event banner is speaking: the difference, readable in one glance.
+    // Staged frames carry the creed plate in the banner's slot
+    // when no event banner speaks: the difference in one glance.
     if (game.staged && race.phase === 'racing' && !race.activeEvent) {
       drawCreedPlate(ctx, race, W);
     }
@@ -322,11 +322,11 @@ if (params.get('autoplay') === '1') {
 }
 if (shot) {
   setupShot(game, shot.name, shot.seed);
-  // The help bar is DOM, not canvas — hide it in staged frames so it never
+  // Help bar is DOM, not canvas — hide it in staged frames
   // overlaps the manifest footer.
   const help = document.getElementById('help');
   if (help) help.style.display = 'none';
-  // One frame, frozen: the director never starts the loop.
+  // One frame, frozen: the director never starts it.
   if (game.screen === 'race' && game.race) renderRace(game.race);
   else if (game.screen === 'results' && game.race) {
     drawResults(ctx, game.race, game, W, H);

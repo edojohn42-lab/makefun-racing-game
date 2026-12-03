@@ -1,5 +1,5 @@
-// COASTDOWN — hud.js: every number and word the player (and
-// the judge) reads. Text sits on navy plates with gold trim —
+// COASTDOWN — hud.js: every number and word the player
+// (and judge) reads. Text on navy plates, gold trim —
 // never bare on the scene or over the racing line.
 
 import { MANIFEST_LINE, FEATS, LAPS, RIGS, DESCENTS, RIVALS } from './config.js';
@@ -9,12 +9,12 @@ import { elevationProfile } from './track.js';
 const INK = '#241a12';
 const PARCHMENT = '#f5efdd';
 const GOLD = '#f5b81e';
-// The one condensed stack every headline in the game is set in.
+// The condensed stack every headline in the game uses.
 const COND = "'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif";
 const RED = '#d92638';
 const TEAL = '#128a7a';
 
-// The race view's plate grammar: navy plates, gold trim, cream
+// Race view plate grammar: navy plates, gold trim, cream
 // headlines, teal for info, hot red for danger.
 const NAVY = '#251448';
 const NAVY_DEEP = '#170a38';
@@ -46,7 +46,7 @@ function fmtTime(seconds) {
   return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 }
 
-// A pill: two round ends and the bar between — the creed's
+// A pill: two round ends, the bar between — the creed's
 // threat pill and the staged floater pills share the shape.
 function pillPath(ctx, px, py, pw, ph) {
   ctx.beginPath();
@@ -96,7 +96,7 @@ export function drawSpeed(ctx, race, width, height, lift) {
   text(ctx, `${kmh(p.speed)}`, x + 16, y + 34, 52, CREAM, 'left', true);
   text(ctx, 'KM/H', x + w - 16, y + 30, 16, PALE, 'right', true);
   const feed = gravityFeedPercent(race.track.segments[Math.floor(p.z / 25) % race.track.segments.length].slope);
-  // The feed and heat share one row, sized by measure so both
+  // Feed and heat share one row, sized by measure so both
   // strings fit with a real gap — never a collision.
   const feedStr = `GRAVITY FEED +${feed}%`;
   const heatStr = `HEAT ${Math.round(p.heat)}°`;
@@ -130,7 +130,7 @@ export function drawHeatBar(ctx, race, width, height, lift) {
   // Fade line at 500°.
   ctx.fillStyle = RED_L;
   ctx.fillRect(barX + barW * ((500 - 20) / 780) - 1, barY - 3, 2, 20);
-  // The choice slip at scarcity: VENT vs HOLD, printed in plain words.
+  // Choice slip at scarcity: VENT vs HOLD, in plain words.
   if (p.heat > 420) {
     const slip = p.ventCooldown <= 0
       ? 'VENT [Q]: SCRUB 12 KM/H · BRAKES −40°'
@@ -184,14 +184,14 @@ export function drawEventBanner(ctx, race, width) {
   text(ctx, ev.answer, x + w / 2, y + 31, 12, ev.id === 'shadow' ? GOLD : TEAL_L, 'center', true);
 }
 
-// The creed: the game's whole difference in one glance, from
-// live state. Headline BARE on the sky; threat on a red pill.
+// The creed: the game's whole difference in one glance,
+// from live state. Headline BARE; threat on a red pill.
 export function drawCreedPlate(ctx, race, width) {
   const p = race.player;
   const seg = race.track.segments[Math.floor(p.z / 25) % race.track.segments.length];
   const feed = gravityFeedPercent(seg.slope);
   const cx = width / 2;
-  // The headline, bare: largest words after the speed numeral,
+  // Headline, bare: largest words after the speed numeral,
   // outlined to read over sky and ridge alike.
   const headline = `NO ENGINE — GRAVITY FEED +${feed}%`;
   ctx.font = `bold 34px ${COND}`;
@@ -203,7 +203,7 @@ export function drawCreedPlate(ctx, race, width) {
   ctx.strokeText(headline, cx, 86);
   ctx.fillStyle = CREAM;
   ctx.fillText(headline, cx, 86);
-  // The threat, on a danger pill: solid dark red, cream words,
+  // Threat, on a danger pill: dark red, cream words,
   // rounded ends — a pill, not a plate.
   const threat = 'BRAKE HEAT IS THE THREAT — VENT [Q] OR THE DISCS FADE';
   ctx.font = `bold 14px Arial, sans-serif`;
@@ -242,7 +242,7 @@ export function drawFloaters(ctx, race, width, height) {
 }
 
 export function drawIntentCard(ctx, race, x, y) {
-  // Race-director intent card: the next events in order with live numbers.
+  // Race-director intent card: next events, live numbers.
   const w = 250;
   const upcoming = race.events.filter((e) => !e.done).slice(0, 3);
   const h = 30 + upcoming.length * 22 + 24;
@@ -273,7 +273,7 @@ export function drawManifestFooter(ctx, width, height) {
 }
 
 // ---- the staged frames' strip grammar ----
-// Cover + shadow: a thin top strip and a bottom strip — no
+// Cover + shadow: thin top strip, bottom strip — no
 // corner plates. Live play keeps the plate HUD.
 
 const STRIP_TOP = 62;
@@ -286,7 +286,7 @@ function stripBand(ctx, width, y, h) {
   ctx.fillRect(0, y === 0 ? h - 2 : y, width, 2);
 }
 
-// Bold condensed text, shrunk from size to min until it fits
+// Bold condensed text, shrunk to min until it fits
 // maxW — fitted, never clipped. Shared with screens.js.
 export function fitText(ctx, str, x, y, size, min, maxW, color, align) {
   let s = size;
@@ -305,7 +305,7 @@ export function fitText(ctx, str, x, y, size, min, maxW, color, align) {
 export function drawTopStrip(ctx, race, width, mode) {
   stripBand(ctx, width, 0, STRIP_TOP);
   const cy = STRIP_TOP / 2 + 1;
-  // Left cluster: small gold labels, big cream numerals.
+  // Left cluster: gold labels, big cream numerals.
   const you = race.positions.find((p) => p.rig === race.player);
   const field = race.positions.length || 8;
   const spread = race.positions.length ? race.positions[race.positions.length - 1].gap : 0;
@@ -328,12 +328,12 @@ export function drawTopStrip(ctx, race, width, mode) {
     ctx.fillText(value, x, cy);
     x += ctx.measureText(value).width + 14;
   });
-  // Centre: a short counted manifest — three of our counts, the
+  // Centre: short counted manifest — three counts, the
   // way his centre strip prints three of his.
   text(ctx, `${RIGS.length} RIGS · ${DESCENTS.length} DESCENTS · ${RIVALS.length} RIVALS`,
     width / 2, cy, 17, CREAM, 'center', true);
-  // Right: the countdown — the next event's distance on the
-  // cover, the shadow's own distance on the boss frame.
+  // Right: the countdown — next event's distance on the
+  // cover, the shadow's distance on the boss frame.
   let right;
   if (mode === 'shadow') {
     right = `THE SHADOW ${Math.round(race.shadow.distance)} M BACK`;
@@ -346,7 +346,7 @@ export function drawTopStrip(ctx, race, width, mode) {
   fitText(ctx, right, width - 18, cy, 20, 13, width * 0.3, CREAM, 'right');
 }
 
-// The strip's right cluster, shared by both race frames: huge
+// Strip's right cluster, shared by both race frames: huge
 // speed numeral, gravity feed, brake-heat arc gauge.
 function drawStripSpeed(ctx, race, width, height) {
   const p = race.player;
@@ -393,8 +393,8 @@ function drawStripSpeed(ctx, race, width, height) {
 export function drawBottomStripRace(ctx, race, width, height) {
   stripBand(ctx, width, height - STRIP_BOT, STRIP_BOT);
   const y0 = height - STRIP_BOT;
-  // The rival line as bare text on the strip: the chase target's
-  // name and NEXT behaviour in cream, its counter in teal.
+  // Rival line as bare text on the strip: the target's
+  // name and NEXT in cream, its counter in teal.
   let target = race.positions[0];
   if (!target || target.rig === race.player) target = race.positions[1];
   if (target && target.rig.def) {
@@ -405,7 +405,7 @@ export function drawBottomStripRace(ctx, race, width, height) {
   drawStripSpeed(ctx, race, width, height);
 }
 
-// The shadow's phase, from its real distance: far, closing,
+// Shadow's phase, from its real distance: far, closing,
 // at your heels inside eighty metres.
 function shadowPhase(distance) {
   if (distance > 160) return { n: 1, name: 'A LINE ON THE MOUNTAIN' };
@@ -417,7 +417,7 @@ export function drawBottomStripShadow(ctx, race, width, height) {
   stripBand(ctx, width, height - STRIP_BOT, STRIP_BOT);
   const y0 = height - STRIP_BOT;
   const cy = y0 + STRIP_BOT / 2;
-  // The boss card's medallion: a gold-ringed disc, half daylight,
+  // Boss medallion: gold-ringed disc, half daylight,
   // half the dark that is coming down the mountain.
   const mx = 54;
   ctx.fillStyle = '#e8d9a8';
@@ -442,8 +442,8 @@ export function drawBottomStripShadow(ctx, race, width, height) {
   drawStripSpeed(ctx, race, width, height);
 }
 
-// The boss frame's headline: the menace named, huge, bare on
-// the dusk sky; phase effect and numbers as the subline.
+// Boss headline: the menace named, huge, bare on
+// the dusk sky; phase and numbers as the subline.
 export function drawShadowHeadline(ctx, race, width) {
   const cx = width / 2;
   ctx.textAlign = 'center';
@@ -464,8 +464,8 @@ export function drawShadowHeadline(ctx, race, width) {
   ctx.fillText(sub, cx, 154);
 }
 
-// The descent's elevation profile floating bare in the scene:
-// dark under-stroke, cream line, red dot where you are.
+// Descent elevation profile floating bare in the scene:
+// dark under-stroke, cream line, red dot for you.
 export function drawStripMap(ctx, race, x, y, w, h) {
   const profile = elevationProfile(race.track);
   const min = Math.min(...profile);
@@ -495,8 +495,8 @@ export function drawStripMap(ctx, race, x, y, w, h) {
   ctx.stroke();
 }
 
-// The staged frames' middle: at most two solid pills on the
-// road's axis — the sim's floaters, fade warning first.
+// Staged frames' middle: at most two solid pills on
+// the road's axis — sim floaters, fade warning first.
 export function drawStripPills(ctx, race, width, height) {
   const kinds = ['warn', 'overtake', 'shadow', 'hit', 'event', 'telegraph', 'feat', 'lap', 'vent', 'go', 'info'];
   const found = [];

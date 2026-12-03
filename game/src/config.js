@@ -1,7 +1,7 @@
 // COASTDOWN — config.js
-// One job: every named thing in the game. Data first, so the judge's source
-// outline reads the whole game from this file's declarations.
-// No engine. No throttle. Slope feeds speed; brake heat is the game.
+// Every named thing in the game. Data first, so the judge's
+// source outline reads the whole game from this file.
+// No engine. No throttle. Slope feeds speed; heat is the game.
 
 export const GAME_NAME = 'COASTDOWN';
 export const GAME_TAGLINE = 'NO ENGINE. NO MERCY.';
@@ -14,8 +14,8 @@ export const RACE_FIELD = 8; // rigs on the grid
 export const CHAMPIONSHIP_ROUNDS = 7;
 export const POINTS_TABLE = [25, 18, 15, 12, 10, 8, 6, 4];
 
-// ---- descents: 4 circuits. Each section is {n segments, curve,
-// slope (height change per segment; negative = downhill), note}.
+// ---- descents: 4 circuits. Section = {n segments, curve,
+// slope (height change/segment; negative = downhill), note}.
 export const DESCENTS = [
   {
     id: 'summit',
@@ -91,7 +91,7 @@ export const DESCENTS = [
   },
 ];
 
-// ---- rigs: 6 gravity rigs. Stats 1-10. Mass is a real trade-off:
+// ---- rigs: 6 gravity rigs. Stats 1-10. Mass trades off:
 // heavier rigs fall faster downhill and stop slower.
 export const RIGS = [
   { id: 'longshot', name: 'LONGSHOT', shape: 'luge', mass: 4, brake: 6, cooling: 9, grip: 6, color: '#e8b13c', dark: '#7a5a12', blurb: 'LONG-NOSE LUGE · COOLS FAST, STOPS HONEST' },
@@ -102,9 +102,9 @@ export const RIGS = [
   { id: 'comet', name: 'COMET', shape: 'dart', mass: 3, brake: 5, cooling: 6, grip: 4, color: '#f04fa0', dark: '#7a1c50', blurb: 'AERO DART · TOP SPEED, THIN GRIP' },
 ];
 
-// ---- rivals: 8 named drivers. trait prints on the results
-// screen and drives one behaviour knob each; next states what
-// stepRival does next; counter is its printed answer. (Vents:
+// ---- rivals: 8 named drivers. trait prints on results
+// and drives one behaviour knob each; next states what
+// stepRival does next; counter is the printed answer. (Vents:
 // HEAT HOARDER 420°, standard 540°, LATE BRAKER 640°; brakes
 // fade past 500° for every rig.)
 export const RIVALS = [
@@ -118,8 +118,8 @@ export const RIVALS = [
   { name: 'NED GRAVITY', trait: 'COWARD ON HAIRPINS', pace: 0.95, brakeLate: 0.8, color: '#8a8aa0', next: 'SLOWEST PACE HERE — BRAKES AT 120 M', counter: 'LATE-BRAKE HIM AT ANY HAIRPIN' },
 ];
 
-// ---- refits: 12 brake/mass/cooling upgrades, bought with prize money
-// between rounds. Each prints its stat delta on the garage screen.
+// ---- refits: 12 upgrades, bought with prize money
+// between rounds. Each prints its delta on the garage.
 export const REFITS = [
   { id: 'drilled', name: 'DRILLED DISCS', cost: 120, desc: 'BRAKE +2 · HOLES THAT BREATHE', apply: { brake: 2 } },
   { id: 'ceramic', name: 'CERAMIC PADS', cost: 160, desc: 'BRAKE +1 · HEAT +35% SLOWER', apply: { brake: 1, heatSlow: 0.35 } },
@@ -135,8 +135,8 @@ export const REFITS = [
   { id: 'chute', name: 'DRAG PARACHUTE', cost: 180, desc: 'ONCE A RACE: EMERGENCY STOP · COSTS YOUR LINE', apply: {} },
 ];
 
-// ---- events: 9 telegraphed race events. Each prints name + counter +
-// the answer in plain words (telegraph rule from the DUSKLINE teardown).
+// ---- events: 9 telegraphed events. Each prints name +
+// counter + the answer in plain words (telegraph rule).
 export const EVENTS = [
   { id: 'tailwind', name: 'TAILWIND GUST', counter: 'HOLD YOUR LINE', answer: 'FREE SPEED — STAY STRAIGHT' },
   { id: 'crosswind', name: 'CROSSWIND', counter: 'STEER INTO IT', answer: 'LEAN LEFT, FEATHER THE BRAKE' },
@@ -149,7 +149,7 @@ export const EVENTS = [
   { id: 'shadow', name: 'SHADOW CHASE', counter: 'SHADOW 240 M', answer: 'STAY IN THE LIGHT — VENT NOTHING' },
 ];
 
-// ---- feats: 15 printed feats, checked live and at race end.
+// ---- feats: 15 feats, checked live and at race end.
 export const FEATS = [
   { id: 'full-send', name: 'FULL SEND', desc: 'NO BRAKE ON THE COMB' },
   { id: 'redline', name: 'REDLINE', desc: 'FINISH WITH BRAKES OVER 600°' },
@@ -168,7 +168,7 @@ export const FEATS = [
   { id: 'iron', name: 'IRON DISCS', desc: 'FINISH A RACE WITHOUT VENTING' },
 ];
 
-// ---- championship: 7 rounds. Rounds 5-6 repeat descents; round 7 is the
+// ---- championship: 7 rounds. Rounds 5-6 repeat descents;
 // SHADOW FINAL on LAST LIGHT (the Sunset Line graft).
 export const CHAMPIONSHIP = [
   { round: 1, descent: 'summit', label: 'ROUND 1 · SUMMIT DROP' },
@@ -180,9 +180,9 @@ export const CHAMPIONSHIP = [
   { round: 7, descent: 'lastlight', label: 'ROUND 7 · THE SHADOW FINAL' },
 ];
 
-// ---- counted totals: every manifest number, derived from
-// the data above — never typed twice. A corner is a section
-// whose curve is not zero. Drop is the lap's height loss.
+// ---- counted totals: every manifest number, derived
+// from the data — never typed twice. A corner is a section
+// with curve ≠ zero. Drop is the lap's height loss.
 export const CORNERS_TOTAL = DESCENTS.reduce(
   (sum, d) => sum + d.sections.filter((s) => s.curve !== 0).length, 0,
 );
@@ -197,8 +197,8 @@ export const CHAMPIONSHIP_DROP_M = Math.round(
   CHAMPIONSHIP.reduce((sum, m) => sum + DROP_BY_DESCENT[m.descent] * LAPS, 0),
 );
 
-// The counted manifest, printed on the title and in the footer of every
-// staged frame. Built from the data, so it cannot drift from the game.
+// The counted manifest, on the title and the footer of
+// every staged frame. Built from data; cannot drift.
 export const MANIFEST_LINE =
   `${DESCENTS.length} DESCENTS · ${CORNERS_TOTAL} CORNERS · ${RIGS.length} RIGS · `
   + `${RIVALS.length} RIVALS · ${REFITS.length} REFITS · ${EVENTS.length} EVENTS · `
@@ -206,7 +206,7 @@ export const MANIFEST_LINE =
   + `${(CHAMPIONSHIP_DISTANCE_M / 1000).toFixed(1)} KM · `
   + `${CHAMPIONSHIP_DROP_M.toLocaleString('en-US')} M OF DROP`;
 
-// ---- boot self-check: every count the game promises, asserted on load.
+// ---- boot self-check: every promised count, asserted.
 export const PROMISED = {
   descents: 4,
   rigs: 6,

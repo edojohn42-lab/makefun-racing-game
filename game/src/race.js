@@ -1,6 +1,6 @@
 // COASTDOWN — race.js
-// One job: the race itself. Laps, timing, positions, the championship, the
-// telegraphed events, the feats. One event→words mapper turns every event
+// The race itself. Laps, timing, positions, championship,
+// telegraphed events, feats. One event→words mapper turns
 // into floater text, so nothing happens silently.
 
 import {
@@ -11,7 +11,7 @@ import { makeRigState, stepRig, effectiveStats, slipstreamGain, kmh, VENT_COOLDO
 import { makeField, stepRival, computePositions } from './rivals.js';
 import { mulberry32, range } from './rng.js';
 
-// One event→words mapper: every game event becomes floater text here.
+// Event→words mapper: every event becomes floater text here.
 export function eventWords(event, detail) {
   const lines = {
     tailwind: `TAILWIND +${detail || 12} KM/H — FREE SPEED`,
@@ -41,7 +41,7 @@ export function createRace(opts) {
   player.color = rig.color;
   const rivals = makeField(rig, RIVALS, 0);
   rivals.forEach((r) => { r.lap = 1; });
-  // 7 race each round, 1 sits out rotating by round number.
+  // 7 race each round, 1 sits out, rotating by round.
   const sittingOut = (round - 1) % RIVALS.length;
   const racing = rivals.filter((_, i) => i !== sittingOut);
 
@@ -59,8 +59,8 @@ export function createRace(opts) {
     overtakeCount: 0, overtakesThisLap: 0, wasP8: false,
     hitStop: 0, finished: false, finishOrder: [],
   };
-  // The grid is a real position from the first tick: the POS tower shows
-  // all eight rigs even while the countdown is still running.
+  // Grid is a real position from the first tick: POS tower
+  // shows all eight rigs even while the countdown runs.
   updatePositions(race);
   return race;
 }
@@ -166,7 +166,7 @@ export function updateRace(race, input, dt) {
   if (extraAccel > 0) p.speed += extraAccel * dt;
   if (gripScale < 1 && Math.abs(input.steer || 0) > 0.5) p.speed *= 1 - 0.2 * dt;
 
-  // VENT floater — prints its own arithmetic: the speed the vent scrubbed.
+  // VENT floater — prints its arithmetic: the speed scrubbed.
   if (input.vent && p.ventCooldown > VENT_COOLDOWN - dt - 0.01) {
     pushFloater(race, `VENTED — ${kmh(speedBeforeStep)} → ${kmh(p.speed)} KM/H · BRAKES −40°`, 'vent');
     if (p.ventCount >= 5) tickFeat(race, 'vent-master');
@@ -184,13 +184,13 @@ export function updateRace(race, input, dt) {
     if (gain > 0) r.speed += gain * dt;
   }
 
-  // Brake marks: in stepRig a rig's heat rises ONLY while it brakes,
-  // so a heat climb since last tick is the brake state itself — lay
-  // the rig's marks on the road at its line. Render data only; the
-  // physics never reads it back, and no RNG is consumed.
+  // Brake marks: heat rises ONLY while a rig brakes,
+  // so a heat climb since last tick IS the brake state — lay
+  // marks on the road at its line. Render data only; the
+  // physics never reads it back, no RNG consumed.
   const layMark = (rig, prevHeat) => {
-    // Heat climbs ~0.2/tick under a light brake, ~0.45+ under a hard
-    // one (measured on the ANVIL): the thresholds sit on that scale.
+    // Heat climbs ~0.2/tick light brake, ~0.45+ hard
+    // (measured on the ANVIL): thresholds sit on that scale.
     const climb = rig.heat - prevHeat;
     if (climb < 0.15) return;
     const d = rig.dist ?? rig.z;
@@ -210,7 +210,7 @@ export function updateRace(race, input, dt) {
   layMark(p, prevHeatP);
   race.rivals.forEach((r, i) => layMark(r, prevHeatR[i]));
 
-  // Lap counting: lap is the floor of total distance over lap length.
+  // Lap counting: floor of total distance over lap length.
   const lapLen = track.lapLength;
   const newLap = Math.min(LAPS + 1, Math.floor(p.z / lapLen) + 1);
   if (newLap > race.lap) {
@@ -262,7 +262,7 @@ export function updateRace(race, input, dt) {
     tickFeat(race, 'full-send');
   }
 
-  // Shadow Final: the terminator gains when you are slow, loses when fast.
+  // Shadow Final: terminator gains when slow, loses when fast.
   if (race.shadow.active) {
     race.shadow.distance -= (p.speed < 30 ? 4 : -1.2) * dt;
     if (race.shadow.distance <= 0) {
@@ -300,7 +300,7 @@ export function finishRace(race, eaten) {
   if (playerPos === 1 && race.player.ventCount === 0) tickFeat(race, 'iron');
   if (race.round === 7 && !eaten) tickFeat(race, 'shadow');
   if (race.player.driftTime > 10) tickFeat(race, 'drift-king');
-  // Photo finish: winner decided by less than half a second.
+  // Photo finish: winner by less than half a second.
   if (playerPos === 1 && race.positions[1] && race.positions[1].gap < 0.5) tickFeat(race, 'photo');
   race.money += 60 + pts * 4;
   return race;

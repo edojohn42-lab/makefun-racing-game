@@ -1,5 +1,5 @@
-// COASTDOWN — screens.js: the screens between races — title,
-// garage, results, ledger, feats — all drawn from real state.
+// COASTDOWN — screens.js: the screens between races: title,
+// garage, results, ledger, feats — all from real state.
 
 import {
   RIGS, REFITS, FEATS, RIVALS, DESCENTS, CHAMPIONSHIP, MANIFEST_LINE, POINTS_TABLE, EVENTS,
@@ -12,7 +12,7 @@ import { drawRig } from './render.js';
 const INK = '#241a12';
 const PARCHMENT = '#f5efdd';
 const GOLD = '#f5b81e';
-// The one condensed stack every document headline is set in.
+// The condensed stack every document headline is set in.
 const COND = "'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif";
 const TEAL = '#1f7a6d';
 const RED = '#c93b2e';
@@ -25,7 +25,7 @@ function plate(ctx, x, y, w, h, fill) {
   ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
 }
 
-// A cream tile with a gold edge — the Descent Book's card stock.
+// Cream tile, gold edge — the Descent Book's card stock.
 function tile(ctx, x, y, w, h) {
   ctx.fillStyle = '#faf4e0';
   ctx.fillRect(x, y, w, h);
@@ -42,8 +42,8 @@ function text(ctx, str, x, y, size, color, align, bold) {
   ctx.fillText(str, x, y);
 }
 
-// Part pictograms: one canvas vector icon per refit, from the
-// part's identity. One line weight; no images, no emoji.
+// Part pictograms: one canvas vector icon per refit, from
+// its identity. One line weight; no images, no emoji.
 function drawPartIcon(ctx, id, x, y, s, ink, accent) {
   const u = s / 24;
   ctx.save();
@@ -176,7 +176,7 @@ export function drawTitle(ctx, game, width, height) {
   ctx.lineTo(0, height);
   ctx.closePath();
   ctx.fill();
-  // The road ribbon down the mountain: one path, two strokes.
+  // Road ribbon down the mountain: one path, two strokes.
   ctx.beginPath();
   ctx.moveTo(width * 0.5, height * 0.36);
   ctx.bezierCurveTo(width * 0.36, height * 0.55, width * 0.66, height * 0.62, width * 0.5, height);
@@ -196,7 +196,7 @@ export function drawTitle(ctx, game, width, height) {
   ctx.strokeText('COASTDOWN', width / 2, 150);
   text(ctx, 'NO ENGINE. NO MERCY.', width / 2, 235, 34, GOLD, 'center', true);
   text(ctx, 'GRAVITY IS YOUR MOTOR — NOTHING TO BURN FOR BOOST · HEAT ONLY THREATENS: VENT OR FADE', width / 2, 275, 17, PARCHMENT, 'center', true);
-  // THE MAIN MENU: four working entries; every count read from
+  // THE MAIN MENU: four working entries; counts read from
   // the data it names.
   const MENU = [
     ['CHAMPIONSHIP', `${CHAMPIONSHIP.length} ROUNDS · ${CHAMPIONSHIP_LAPS} LAPS`],
@@ -219,8 +219,8 @@ export function drawTitle(ctx, game, width, height) {
   text(ctx, MANIFEST_LINE, width / 2, height - 40, 17, GOLD, 'center', true);
 }
 
-// HOW IT WORKS: the game's own instruction sheet — controls,
-// the heat rule, the nine telegraphed events, all from data.
+// HOW IT WORKS: the instruction sheet — controls,
+// the heat rule, the nine events, all from data.
 export function drawHelp(ctx, game, width, height) {
   ctx.fillStyle = '#2a1150';
   ctx.fillRect(0, 0, width, height);
@@ -278,7 +278,7 @@ export function drawGarage(ctx, game, width, height) {
     });
     if (selected) text(ctx, '◀ SELECTED — ARROWS TO CHANGE ▶', x + cardW / 2, y + cardH - 8, 10, TEAL, 'center', true);
   });
-  // Refit list: 12 refits with prices and deltas, owned ones ticked.
+  // Refit list: 12 refits, prices and deltas, owned ticked.
   const rx = 700;
   plate(ctx, rx, 110, width - rx - 40, 436);
   text(ctx, 'REFITS — 12 · BUY WITH [B]', rx + 16, 132, 16, INK, 'left', true);
@@ -296,8 +296,8 @@ export function drawGarage(ctx, game, width, height) {
 }
 
 // ---- the results document ----
-// Magenta-to-indigo gradient; headline = the margin; grade
-// medallion, photo-finish inset, and a ledger of the lines
+// Magenta-to-indigo gradient; headline = the margin;
+// grade medallion, photo-finish inset, ledger of lines
 // finishRace actually pays, nothing else.
 
 const RES_CREAM = '#f7f1de';
@@ -311,7 +311,7 @@ function resText(ctx, str, x, y, size, color, align, bold) {
   ctx.fillText(str, x, y);
 }
 
-// A drawn photo of the finish moment: the descent's sky, a
+// A drawn photo of the finish moment: descent sky, a
 // road wedge, the line, the two rigs that decided it.
 function drawPhotoInset(ctx, race, game, x, y, w, h) {
   ctx.save();
@@ -335,7 +335,7 @@ function drawPhotoInset(ctx, race, game, x, y, w, h) {
     ctx.closePath();
     ctx.fill();
   }
-  // Road wedge running to a horizon, the finish line across it.
+  // Road wedge to a horizon, the finish line across it.
   const gy = y + h - 34;
   ctx.fillStyle = '#2c1c4e';
   ctx.beginPath();
@@ -353,7 +353,7 @@ function drawPhotoInset(ctx, race, game, x, y, w, h) {
   ctx.lineTo(x + w * 0.555, y + h);
   ctx.closePath();
   ctx.fill();
-  // The two rigs at the line: you, and the rival the margin names.
+  // Two rigs at the line: you, and the rival the margin names.
   const you = race.positions.find((e) => e.rig === race.player);
   const other = you.pos === 1 ? race.positions[1] : race.positions[0];
   // A rival state's colour lives on its rig def (state.rig), the
@@ -388,12 +388,12 @@ export function drawResults(ctx, race, game, width, height) {
   const pos = you.pos;
   const margin = pos === 1 ? race.positions[1].gap : you.gap;
   const total = game.results.reduce((s, r) => s + r.points, 0);
-  // The headline: the result and its margin, from the real gaps.
+  // Headline: the result and its margin, from real gaps.
   const headline = pos === 1
     ? `P1 · WON BY ${margin.toFixed(2)} S`
     : `P${pos} · ${margin.toFixed(2)} S FROM THE WIN`;
   fitText(ctx, headline, 28, 56, 58, 36, 580, RES_CREAM, 'left');
-  // The grade medallion: a gold-ringed navy disc, the letter huge.
+  // Grade medallion: gold-ringed navy disc, letter huge.
   const mx = 116;
   const my = 198;
   ctx.fillStyle = '#1e0a3a';
@@ -424,7 +424,7 @@ export function drawResults(ctx, race, game, width, height) {
     : `BEST LAP ${fmtTime(race.bestLap)} · LAST LAP ${fmtTime(race.lastLap)}`;
   resText(ctx, boast, 224, 184, 20, RES_CREAM, 'left', true);
   resText(ctx, `FEATS ${game.featsTicked.size} OF ${FEATS.length} · CHAMPIONSHIP ${total} PTS`, 224, 218, 18, RES_CREAM, 'left', true);
-  // Feat dots: one per feat in the data, gold when ticked.
+  // Feat dots: one per feat, gold when ticked.
   FEATS.forEach((f, i) => {
     const dx = 232 + i * 24;
     ctx.beginPath();
@@ -438,12 +438,12 @@ export function drawResults(ctx, race, game, width, height) {
       ctx.stroke();
     }
   });
-  // The photo of the finish, captioned with the margin.
+  // The finish photo, captioned with the margin.
   resText(ctx, pos === 1
     ? `AT THE LINE · ${margin.toFixed(2)} S CLEAR`
     : `AT THE LINE · ${margin.toFixed(2)} S TO P1`, 28, 300, 19, RES_CREAM, 'left', true);
   drawPhotoInset(ctx, race, game, 28, 320, 572, 216);
-  // The ledger: what the score is made of — in this game, the
+  // The ledger: what the score is made of — here, the
   // lines finishRace actually pays, and nothing else.
   const lx0 = 28;
   const ly0 = 560;
@@ -470,7 +470,7 @@ export function drawResults(ctx, race, game, width, height) {
   resText(ctx, 'COUNTED ON THE ROAD — THE FEATS FEED ON THESE', lx0 + 16, ly0 + 132, 13, GOLD, 'left', true);
   resText(ctx, `OVERTAKES ${race.overtakeCount} · VENTS ${p.ventCount} · DRIFT ${p.driftTime.toFixed(0)} S · WAKE ${p.slipTime.toFixed(0)} S · BARRIERS ${p.barrierTouches}`,
     lx0 + 16, ly0 + 162, 16, RES_CREAM, 'left', true);
-  // Right column: the race's own table, then the championship's.
+  // Right column: the race's table, then the championship's.
   const rx = 640;
   const colW = width - rx - 28;
   resText(ctx, `AT THE LINE · ${race.descent.name}`, rx, 44, 22, GOLD, 'left', true);
@@ -512,10 +512,10 @@ export function drawResults(ctx, race, game, width, height) {
     resText(ctx, name, rx + 58, ry + 13, 15, RES_CREAM, 'left', true);
     resText(ctx, `${pts} PTS`, width - 38, ry + 13, 15, RES_CREAM, 'right', true);
   });
-  // The rig line, then the buttons — real keys, printed honestly.
+  // Rig line, then the buttons — real keys, printed honestly.
   const refitLine = game.refits.length ? game.refits.join(' · ').toUpperCase() : 'NONE FITTED';
   resText(ctx, `RIG: ${RIGS[game.rigIndex].name} · REFITS: ${refitLine}`, rx, 664, 14, RES_PALE, 'left', true);
-  // Fitted-part pictograms trailing the line that names them
+  // Fitted-part pictograms trailing the line naming them
   // (the staged finish fits none — live-only).
   if (game.refits.length) {
     ctx.font = `bold 14px ${COND}`;
@@ -559,7 +559,7 @@ export function drawLedger(ctx, game, width, height) {
   });
   const total = game.results.reduce((s, r) => s + r.points, 0);
   text(ctx, `YOUR TOTAL: ${total} PTS`, 56, 420, 16, INK, 'left', true);
-  // Championship standings (you + rivals, points summed honestly).
+  // Championship standings (you + rivals, points summed).
   plate(ctx, 700, 110, width - 740, 330);
   text(ctx, 'STANDINGS', 716, 132, 16, TEAL, 'left', true);
   const table = new Map();
@@ -590,8 +590,8 @@ export function drawLedger(ctx, game, width, height) {
 }
 
 // ---- THE DESCENT BOOK ----
-// Rigs by silhouette, descents by elevation profile, counted
-// totals, the field, the manifest as footer — all live data.
+// Rigs by silhouette, descents by elevation, counted
+// totals, the field, manifest footer — all live data.
 
 const BOOK_NAVY = '#22124a';
 const BOOK_TEAL = '#23225d';
@@ -601,8 +601,8 @@ function bookText(ctx, str, x, y, size, color, align, bold) {
   resText(ctx, str, x, y, size, color, align, bold);
 }
 
-// A rig's side profile in its own colour: the SAME low wide
-// coupe as drawRig — low deck, spoiler tick, haunched rear wheel.
+// A rig's side profile in its own colour: the SAME low
+// wide coupe as drawRig — deck, spoiler tick, haunch.
 function rigProfile(ctx, rig, x, y, w, h) {
   const shapes = {
     luge: [[2, 32], [2, 15], [1, 10], [10, 11], [13, 14], [38, 12], [70, 13], [95, 19], [98, 32]],
@@ -623,7 +623,7 @@ function rigProfile(ctx, rig, x, y, w, h) {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  // Gloss line raking the deck, as on the rear model's lid.
+  // Gloss line raking the deck, as on the rear model's.
   ctx.strokeStyle = 'rgba(255,248,235,0.35)';
   ctx.lineWidth = Math.max(1, h * 0.03);
   ctx.beginPath();
@@ -636,7 +636,7 @@ function rigProfile(ctx, rig, x, y, w, h) {
     ctx.arc(x + w * wx, y + h * 0.78, h * 0.17, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Hubs in the body's colour — the profile wheels carry the
+  // Hubs in body colour — the profile wheels carry the
   // same craft as the rear model's rims.
   ctx.fillStyle = rig.color;
   for (const wx of [0.24, 0.78]) {
@@ -644,7 +644,7 @@ function rigProfile(ctx, rig, x, y, w, h) {
     ctx.arc(x + w * wx, y + h * 0.78, h * 0.065, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Arch lips over the wheels — the tyres tuck under them.
+  // Arch lips over the wheels — tyres tuck under them.
   ctx.strokeStyle = 'rgba(20,12,16,0.55)';
   ctx.lineWidth = Math.max(1, h * 0.045);
   for (const wx of [0.24, 0.78]) {
@@ -655,7 +655,7 @@ function rigProfile(ctx, rig, x, y, w, h) {
 }
 
 export function drawBook(ctx, game, width, height) {
-  // The page: a deep violet gradient, darker at the foot.
+  // The page: deep violet gradient, darker at the foot.
   const bg = ctx.createLinearGradient(0, 0, 0, height);
   bg.addColorStop(0, '#3a1570');
   bg.addColorStop(0.55, '#2a1150');
@@ -674,7 +674,7 @@ export function drawBook(ctx, game, width, height) {
   bookText(ctx, 'THE DESCENT BOOK', 36, 52, 62, RES_CREAM, 'left', true);
   bookText(ctx, `${RIGS.length} RIGS BY SILHOUETTE · ${DESCENTS.length} DESCENTS BY PROFILE`,
     width - 36, 52, 20, BOOK_MAROON, 'right', true);
-  // Rig cards: cream tiles, silhouette in the rig's colour,
+  // Rig cards: cream tiles, silhouette in rig colour,
   // name in navy, stat line under it.
   const gap = 12;
   const cardW = (width - 72 - gap * 5) / 6;
@@ -687,7 +687,7 @@ export function drawBook(ctx, game, width, height) {
     bookText(ctx, `MASS ${rig.mass} · BRAKE ${rig.brake} · COOL ${rig.cooling} · GRIP ${rig.grip}`,
       x + cardW / 2, y + 144, 10, '#5a4a72', 'center', true);
   });
-  // Descent cards: teal tiles, real elevation profile in
+  // Descent cards: teal tiles, real elevation in
   // cream, corner count huge in gold.
   const dW = (width - 72 - gap * 3) / 4;
   DESCENTS.forEach((d, i) => {
@@ -743,7 +743,7 @@ export function drawBook(ctx, game, width, height) {
     bookText(ctx, label, x + cardW / 2, y + 70, 15, '#f5efdd', 'center', true);
     bookText(ctx, sub, x + cardW / 2, y + 90, 10.5, '#2fe8d8', 'center', true);
   });
-  // The field: eight small cards, silhouette and name and habit.
+  // The field: eight small cards, silhouette, name, habit.
   bookText(ctx, 'THE FIELD — 8 RIVALS, EACH WITH A PRINTED HABIT AND ITS ANSWER',
     36, 606, 15, BOOK_MAROON, 'left', true);
   const rW = (width - 72 - gap * 7) / 8;
@@ -755,6 +755,6 @@ export function drawBook(ctx, game, width, height) {
     bookText(ctx, r.name, x + rW / 2, y + 56, 12.5, BOOK_NAVY, 'center', true);
     bookText(ctx, r.trait, x + rW / 2, y + 72, 8.5, '#5a4a72', 'center', true);
   });
-  // The footer: the counted manifest, fitted to the page width.
+  // Footer: the counted manifest, fitted to page width.
   fitText(ctx, MANIFEST_LINE, width / 2, 752, 38, 20, width - 60, RES_CREAM, 'center');
 }
