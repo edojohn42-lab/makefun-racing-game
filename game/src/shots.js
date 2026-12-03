@@ -1,9 +1,9 @@
 // COASTDOWN — shots.js
-// One job: the ?shot= director. Named scenes over ONE canonical seeded run
-// (seed 1): the director sets up the run with the game's own functions,
-// plays the real simulation, lets a real action land, freezes the floaters
-// at a chosen age, draws ONE frame and never starts the loop. Nothing is
-// painted on afterwards — every word on a screenshot is the game's own HUD.
+// One job: the ?shot= director. Named scenes over ONE canonical
+// seeded run (seed 1): set up with the game's own functions, play
+// the real simulation, let a real action land, freeze the floaters
+// at a chosen age, draw ONE frame, never start the loop. Nothing
+// is painted on afterwards — every word is the game's own HUD.
 
 import { CHAMPIONSHIP, DESCENTS, RIGS } from './config.js';
 import { createRace, updateRace, pushFloater, finishRace } from './race.js';
@@ -11,7 +11,7 @@ import { cornerLimitAt, nextCornerAt } from './track.js';
 import { gravityFeedPercent } from './physics.js';
 import { mulberry32, hashSeed } from './rng.js';
 
-export const SHOT_NAMES = ['cover', 'start', 'shadow', 'finish'];
+export const SHOT_NAMES = ['cover', 'book', 'shadow', 'finish'];
 
 export function parseShot() {
   const params = new URLSearchParams(window.location.search);
@@ -85,28 +85,26 @@ export function setupShot(game, shotName, seed) {
   if (shotName === 'cover') {
     // Lap 2/3 on the VALLEY RETURN, P3 about to take P2, discs
     // glowing red. The freeze sits on the descent's longest gentle
-    // run (curve 1 for fourteen segments, then the flat SUMMIT RAMP)
-    // so the road axis runs down the middle of the frame and the
-    // scene balances around it — the composition the reference
-    // cover is built on. (THE COMB's return is straighter for
-    // twenty-two segments, but its teeth ratchet the far field
-    // sideways tooth by tooth; the SUMMIT run's gentle one-way
-    // sweep drifts less, and its mid-field stays on the axis.)
-    // The return tunnel is behind the camera here; its next mouth
-    // is a lap away, past the portal's draw window, so it stays
-    // off the cover by geometry.
+    // run (curve 1 for fourteen segments, then the flat SUMMIT
+    // RAMP) so the road axis runs down the middle of the frame
+    // and the scene balances around it. (THE COMB's return is
+    // straighter, but its teeth ratchet the far field sideways;
+    // the SUMMIT run's one-way sweep drifts less.) The return
+    // tunnel is behind the camera; its next mouth is a lap away,
+    // past the portal's draw window — off the cover by geometry.
     const descent = DESCENTS.find((d) => d.id === 'summit');
     const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
     race.phase = 'racing';
     race.countdown = 0;
-    // The cover's chase camera (render-only; the sim never sees it):
-    // low, at road level, the hero centred on the road's axis and
-    // FULLY in frame at ~30% of the width, daylight palette
-    // (view.day). view.cover also flags the frame-edge dressing to
-    // balance both sides of the axis. The scene sells speed first.
-    race.camera = { cameraHeight: 235, horizon: 0.32, playerScale: 1.7, playerY: 0.80, day: true, cover: true };
-    // The four-plate cover layout (main.js branches on this flag).
-    race.coverLayout = true;
+    // The cover's chase camera (render-only; the sim never sees
+    // it): low, at road level, the hero centred on the road's
+    // axis and FULLY in frame at ~30% of the width, daylight
+    // palette (view.day); view.cover flags the frame-edge
+    // dressing. playerY 0.76: the staged frames carry an 84px
+    // bottom strip — the hero's wheels must clear it, whole.
+    race.camera = { cameraHeight: 235, horizon: 0.32, playerScale: 1.7, playerY: 0.76, day: true, cover: true };
+    // The strip-grammar cover layout (main.js branches on this flag).
+    race.stripLayout = 'cover';
     const lapLen = race.track.lapLength;
     race.player.z = lapLen + 50 * 25; // segment 50: inside the VALLEY RETURN
     race.player.dist = race.player.z;
@@ -161,28 +159,14 @@ export function setupShot(game, shotName, seed) {
     return race;
   }
 
-  if (shotName === 'start') {
-    // The grid on the summit ramp, lights about to go green.
-    const descent = DESCENTS.find((d) => d.id === 'summit');
-    const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
-    race.phase = 'countdown';
-    race.countdown = 0.45;
-    // The grid's camera (render-only): lower and closer than live play,
-    // so the field and the gantry fill the frame, not the sky. Daylight
-    // palette like the cover — the grid stands in the same morning.
-    race.camera = { cameraHeight: 500, horizon: 0.34, playerScale: 1.7, playerY: 0.86, day: true };
-    race.player.speed = 0;
-    race.player.x = 0;
-    race.rivals.forEach((r, i) => {
-      r.z = 14 + i * 4;
-      r.dist = r.z;
-      r.x = i % 2 === 0 ? -0.45 : 0.45;
-      r.speed = 0;
-    });
-    game.screen = 'race';
-    game.race = race;
+  if (shotName === 'book') {
+    // THE DESCENT BOOK: the roster document, drawn straight
+    // from the config data — it needs no race at all. (It
+    // replaces the old grid shot, the weakest of the four
+    // frames; the grid still opens every live race.)
+    game.screen = 'book';
     game.staged = true;
-    return race;
+    return null;
   }
 
   if (shotName === 'shadow') {
@@ -232,7 +216,10 @@ export function setupShot(game, shotName, seed) {
     race.floaters.forEach((f) => { f.age = 0.5; });
     // The shadow chase camera (render-only): the terminator and the
     // tunnel sit lower in frame, the duel fills the road.
-    race.camera = { cameraHeight: 430, horizon: 0.36, playerScale: 1.75, playerY: 0.85 };
+    race.camera = { cameraHeight: 430, horizon: 0.36, playerScale: 1.75, playerY: 0.76 };
+    // The boss frame speaks the strip grammar too, with the shadow
+    // card in place of the rival line (main.js branches on this).
+    race.stripLayout = 'shadow';
     game.screen = 'race';
     game.race = race;
     game.staged = true;

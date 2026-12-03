@@ -1,8 +1,8 @@
 // COASTDOWN — main.js
-// One job: boot and the game loop. Owns the screen state machine (title →
-// garage → race → results → ledger), keyboard + mouse input, the particle
-// spawn points, the boot self-check, and the ?shot= / ?autoplay= hooks the
-// director and the playtest use.
+// One job: boot and the game loop. Owns the screen state machine
+// (title → garage → race → results → ledger), keyboard + mouse
+// input, particle spawn points, the boot self-check, and the
+// ?shot= / ?autoplay= hooks the director and playtest use.
 
 import {
   RIGS, REFITS, DESCENTS, CHAMPIONSHIP, PROMISED, MANIFEST_LINE,
@@ -15,9 +15,9 @@ import { drawSky, drawMountains, drawRoad, drawRivals, drawRig, drawParticles, u
 import {
   drawPosTower, drawLapBar, drawSpeed, drawHeatBar, drawElevationRibbon,
   drawEventBanner, drawCreedPlate, drawFloaters, drawIntentCard, drawManifestFooter, drawCountdown,
-  drawCoverMapPlate, drawCoverLapPlate, drawRivalCard, drawCoverSpeed, drawCoverPills,
+  drawTopStrip, drawBottomStripRace, drawBottomStripShadow, drawShadowHeadline, drawStripMap, drawStripPills,
 } from './hud.js';
-import { drawTitle, drawGarage, drawResults, drawLedger } from './screens.js';
+import { drawTitle, drawGarage, drawResults, drawLedger, drawBook } from './screens.js';
 import { initAudio, updateAudio, playBlip, playFanfare, setMuted } from './audio.js';
 import { parseShot, setupShot, autopilotInput } from './shots.js';
 import { mulberry32, hashSeed } from './rng.js';
@@ -201,20 +201,24 @@ function renderRace(race) {
     dust: (race.player.offRoad || race.player.drifting) && race.player.speed > 15,
   });
   drawParticles(ctx, game.particles);
-  if (race.coverLayout) {
-    // The cover's layout (the director flags the cover race): four
-    // plates, one per corner, two pills on the road's axis, and the
-    // creed headline bare on the sky. The counted manifest rides the
-    // map plate, so the footer strip stays off this frame and the
-    // hero keeps the bottom of the picture.
-    if (race.phase === 'racing' && !race.activeEvent) {
-      drawCreedPlate(ctx, race, W);
+  if (race.stripLayout) {
+    // The staged frames' layout (the director flags both staged
+    // races): the strip grammar — thin strips, the headline bare
+    // on the sky, the map floating in the scene, two pills on
+    // the road's axis. The hero keeps the middle of the picture.
+    if (race.stripLayout === 'cover') {
+      if (race.phase === 'racing' && !race.activeEvent) {
+        drawCreedPlate(ctx, race, W);
+      }
+      drawStripMap(ctx, race, 24, 84, 170, 110);
+    } else {
+      drawShadowHeadline(ctx, race, W);
+      drawStripMap(ctx, race, 24, 84, 170, 110);
     }
-    drawCoverMapPlate(ctx, race);
-    drawCoverLapPlate(ctx, race, W);
-    drawRivalCard(ctx, race, W, H);
-    drawCoverSpeed(ctx, race, W, H);
-    drawCoverPills(ctx, race, W, H);
+    drawTopStrip(ctx, race, W, race.stripLayout);
+    if (race.stripLayout === 'cover') drawBottomStripRace(ctx, race, W, H);
+    else drawBottomStripShadow(ctx, race, W, H);
+    drawStripPills(ctx, race, W, H);
   } else {
     // HUD: corners only, road never covered. When staged, the bottom panels
     // lift above the manifest footer strip instead of colliding with it.
@@ -278,9 +282,8 @@ function frame(now) {
     drawGarage(ctx, game, W, H);
   } else if (game.screen === 'results' && game.race) {
     drawResults(ctx, game.race, game, W, H);
-    // The results document carries the counted manifest too — every
-    // screen in the game states what the game contains, boot-verified.
-    drawManifestFooter(ctx, W, H);
+  } else if (game.screen === 'book') {
+    drawBook(ctx, game, W, H);
   } else if (game.screen === 'ledger') {
     drawLedger(ctx, game, W, H);
   }
@@ -308,7 +311,8 @@ if (shot) {
   if (game.screen === 'race' && game.race) renderRace(game.race);
   else if (game.screen === 'results' && game.race) {
     drawResults(ctx, game.race, game, W, H);
-    drawManifestFooter(ctx, W, H);
+  } else if (game.screen === 'book') {
+    drawBook(ctx, game, W, H);
   }
   window.__shotReady = true;
   window.__shotState = {

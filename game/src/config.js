@@ -103,12 +103,12 @@ export const RIGS = [
   { id: 'comet', name: 'COMET', shape: 'dart', mass: 3, brake: 5, cooling: 6, grip: 4, color: '#e86aa8', dark: '#7a2b52', blurb: 'AERO DART · TOP SPEED, THIN GRIP' },
 ];
 
-// ---- rivals: 8 named drivers. trait is printed on the results screen
-// and drives one behaviour knob each. next is the behaviour the rival
-// card prints — it states what stepRival actually does (vent
-// thresholds by trait: HEAT HOARDER 420°, standard 540°, LATE BRAKER
-// 640°; brake zones of 150 × brakeLate metres; brakes fade past
-// 500° for every rig). counter is the player's printed answer.
+// ---- rivals: 8 named drivers. trait prints on the results
+// screen and drives one behaviour knob each. next states what
+// stepRival actually does (vent thresholds by trait: HEAT
+// HOARDER 420°, standard 540°, LATE BRAKER 640°; brake zones of
+// 150 × brakeLate metres; brakes fade past 500° for every rig).
+// counter is the player's printed answer.
 export const RIVALS = [
   { name: 'PIP QUICK', trait: 'LATE BRAKER', pace: 1.03, brakeLate: 1.25, color: '#f2c14e', next: 'RIDES HIS DISCS TO 640° BEFORE HE VENTS', counter: 'HIS BRAKES FADE PAST 500° — ATTACK LATE' },
   { name: 'TOMMO BRAKE', trait: 'HEAT HOARDER', pace: 1.02, brakeLate: 1.0, color: '#d95f43', next: 'VENTS AT 420° — FIRST TO COOL HIS DISCS', counter: 'HOLD YOUR HEAT — PASS HIM AS HE VENTS' },
@@ -182,10 +182,10 @@ export const CHAMPIONSHIP = [
   { round: 7, descent: 'lastlight', label: 'ROUND 7 · THE SHADOW FINAL' },
 ];
 
-// ---- counted totals: every number the manifest prints, derived from the
-// data above — never typed twice. A corner is a section whose curve is not
-// zero (the road genuinely turns there; cornerLimitAt prices it). Drop is
-// the lap's height loss, the same sum buildTrack integrates.
+// ---- counted totals: every number the manifest prints, derived
+// from the data above — never typed twice. A corner is a section
+// whose curve is not zero (cornerLimitAt prices it). Drop is the
+// lap's height loss, the same sum buildTrack integrates.
 export const CORNERS_TOTAL = DESCENTS.reduce(
   (sum, d) => sum + d.sections.filter((s) => s.curve !== 0).length, 0,
 );

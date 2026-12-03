@@ -73,8 +73,8 @@ export function drawSky(ctx, width, height, descent, raceTime, shadowOn, view) {
   ctx.arc(sunX, sunY, 36, 0, Math.PI * 2);
   ctx.fill();
   if (shadowOn) {
-    // The terminator wall: dusk-violet pressing down from the top in two
-    // flat bands with a hard lower edge — the shadow you are outrunning.
+    // The terminator wall: dusk-violet pressing down in two flat
+    // bands, a hard lower edge — the shadow you are outrunning.
     // Staged views compress the wall so the race keeps the frame.
     const wallA = view ? 0.22 : 0.30;
     const wallB = view ? 0.09 : 0.12;
@@ -82,9 +82,8 @@ export function drawSky(ctx, width, height, descent, raceTime, shadowOn, view) {
     ctx.fillRect(0, 0, width, height * wallA);
     ctx.fillStyle = 'rgba(38,24,72,0.34)';
     ctx.fillRect(0, height * wallA, width, height * wallB);
-    // The sun, half-eaten by the wall. In a staged view the halo is
-    // smaller and the bite offset, so it reads as an eclipse, not a
-    // target.
+    // The sun, half-eaten by the wall — in staged views the halo
+    // shrinks and the bite offsets, so it reads as an eclipse.
     ctx.fillStyle = 'rgba(38,24,72,0.6)';
     ctx.beginPath();
     ctx.arc(sunX, sunY - (view ? 14 : 26), view ? 40 : 46, 0, Math.PI * 2);
@@ -153,13 +152,11 @@ function shade(hex, factor) {
   return `rgb(${r},${g},${b})`;
 }
 
-// The daylight grade (v11): the staged day frames are graded toward
-// the muted, warm-grey register the reference covers live in —
-// saturation pulled down, every hue mixed a step toward warm grey —
-// while the HUD plates keep their full-strength navy/gold/red/teal
-// (those live in hud.js and never pass through here). Applied ONLY
-// where a view carries the director's `day` flag: live play, the
-// dusk frame and the other descents render exactly as before.
+// The daylight grade: the staged day frames are graded toward a
+// muted, warm-grey register — saturation pulled down, every hue
+// mixed a step toward warm grey — while the HUD plates keep their
+// full-strength colours (hud.js, never through here). Applied
+// ONLY where a view carries the director's `day` flag.
 function gradeDay(hex) {
   const n = parseInt(hex.slice(1), 16);
   let r = (n >> 16) & 255;
@@ -181,12 +178,11 @@ function gradeDay(hex) {
 }
 
 // ---- track furniture data, derived once per track from its sections --
-// cornerStart: a segment where a sharp section (|curve| >= 4) begins.
-// toCorner: how many segments ahead the next corner start is (ring
-// distance), cornerCurve: that corner's curve, cornerName: its section
-// note. returnStart: where the VALLEY RETURN section begins — the
-// tunnel mouth stands there. Boards, the banner and the portal print
-// only what this data says.
+// cornerStart: a segment where a sharp section (|curve| >= 4)
+// begins. toCorner: segments ahead to the next corner start (ring
+// distance), cornerCurve: its curve, cornerName: its section note.
+// returnStart: where the VALLEY RETURN begins — the tunnel mouth
+// stands there. Boards, banner and portal print only this data.
 const furnitureCache = new WeakMap();
 function trackFurniture(track) {
   let f = furnitureCache.get(track);
@@ -419,14 +415,11 @@ export function drawRoad(ctx, race, width, height, view) {
         p2.x + side * p2.w * 1.045, p2.y, p2.x + side * p2.w, p2.y);
     }
     // Distance boards: exactly 100 m and 50 m before a corner start
-    // (4 and 2 segments of 25 m), only on the run-in where the road is
-    // still gentle. The number printed is the real distance, from the
-    // track's own section data; the board stands on the corner's
-    // exposed side, anchored to the strip's true projected road edge
-    // (the size cap below only shapes the board, never its footing —
-    // with the cap as the anchor, a wide strip footed the board on
-    // the road itself, and the near boards on the cover's approach
-    // stood off-frame altogether).
+    // (4 and 2 segments of 25 m), only on the gentle run-in. The
+    // number is the real distance from the track's section data;
+    // the board stands on the corner's exposed side, anchored to
+    // the strip's true projected road edge (the size cap below
+    // only shapes the board, never its footing).
     const toCorner = furn.toCorner[segIdx];
     if ((toCorner === 4 || toCorner === 2) && Math.abs(seg.curve) < 4 && n <= 48 && !(fog && n > 30)
       && !(portalNear && n > portalN)) {
@@ -659,20 +652,16 @@ export function drawRoad(ctx, race, width, height, view) {
         }
       }
     }
-    // (No over-road gantry at corner starts: with DRAW_DISTANCE
-    // beyond the lap length, a corner strip returns on the next lap
-    // at a folded projection whose ribbon is not the ribbon under
-    // the posts — the gantry floated over the mountains as a
-    // billboard. Corners announce themselves from the roadside
-    // instead: boards, the banner, the tower and the hut, all
-    // anchored to their strip's own edge like the boards are.)
-    // Start gantry over the lap line (segment 0), with the descent's
-    // name on the banner and light pods printing the race's real
-    // light state — only when both posts land on screen. On the
-    // cover view only its first occurrence (within one lap ahead)
-    // may draw: the folded second occurrence projects as a billboard
-    // slab across the sky, the same folded-projection failure that
-    // removed the corner gantry in v9.
+    // (No gantry at corner starts: past one lap, a corner strip's
+    // folded projection is not the ribbon under the posts — the
+    // gantry floated over the mountains as a billboard. Corners
+    // announce from the roadside instead: boards, banner, tower,
+    // hut, all anchored to their strip's own edge.)
+    // Start gantry over the lap line (segment 0): the descent's
+    // name on the banner, light pods printing the race's real
+    // light state, only when both posts land on screen. On the
+    // cover view only the first occurrence may draw — the folded
+    // second one projects as a billboard slab across the sky.
     if (segIdx === 0 && n > 0 && p2.w >= 60 && p2.w <= 700 && !(portalNear && portalN < n)
       && !(view && view.cover && n > 64)) {
       const postL = p2.x - p2.w * 1.03;
@@ -858,21 +847,17 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-// A gravity rig as a LOW, WIDE, REAR-DOMINANT shape (v11 rebuild,
-// measured against the reference hero): a flat rear face takes most
-// of the height, a broad light deck lid rides on top over a darker
-// upper band, a low wide wing crosses the middle on two dark mounts,
-// two plain red rectangular tail lights sit wide in the face, black
-// tyre masses stand at the lower corners, and a near-black valance
-// closes the bottom. Minimal seams — the read is tonal blocks, not
-// panel lines. COASTDOWN's own marks stay: the livery colours, the
-// number roundel on the valance, and the brake discs glowing inside
-// the tyres when the heat is on. A whisper of turn remains — a lit
-// sliver down the right side, a shaded one down the left — so the
-// rig still sits in the world's light, but the face rules. Speed
-// cues come from real state: dust at the tyres when the rig runs
-// wide or drifts, smoke off the rear corners when the discs cook
-// (opts.smoke, or heat alone past 560), and the discs' glow.
+// A gravity rig as a LOW, WIDE, REAR-DOMINANT shape: a flat rear
+// face takes most of the height, a broad light deck lid rides over
+// a darker upper band, a low wide wing crosses the middle on two
+// dark mounts, two plain red tail lights sit wide in the face,
+// black tyre masses stand at the lower corners, a near-black
+// valance closes the bottom. The read is tonal blocks, not panel
+// lines. COASTDOWN's marks: livery colours, the number roundel on
+// the valance, brake discs glowing inside the tyres when hot, a
+// lit sliver down the right side and a shaded one down the left.
+// Speed cues from real state: dust when wide or drifting, smoke
+// off the rear corners when the discs cook (heat past 560).
 export function drawRig(ctx, x, y, scale, rig, opts) {
   const w = 190 * scale;
   const h = 112 * scale;
@@ -907,8 +892,8 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.beginPath();
   ctx.ellipse(0, h * 0.48, w * 0.58, h * 0.08, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Smoke: flat puffs rising off the rear corners while the discs
-  // cook. Drawn before the body so the body overlaps their feet.
+  // Smoke off the rear corners while the discs cook (drawn
+  // before the body, so the body overlaps the puffs' feet).
   if (opts.smoke || heat > 560) {
     const sa = 0.13 + 0.13 * Math.min(1, (heat - 420) / 380);
     ctx.fillStyle = `rgba(233,227,219,${sa})`;
@@ -941,24 +926,19 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.ellipse(-w * 0.52, -h * 0.22, w * 0.05, h * 0.11, 0, 0, Math.PI * 2);
   ctx.ellipse(w * 0.52, -h * 0.22, w * 0.05, h * 0.11, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Side slivers: the body's turn away from the face — the right one
-  // lit (the sun stands on that side of the mountain), the left one
-  // shaded. Thin: the face keeps the frame.
+  // Side slivers: the body's turn away from the face — right lit,
+  // left shaded. Thin: the face keeps the frame.
   face([[0.44, -0.36], [0.545, -0.28], [0.56, 0.30], [0.50, 0.36]], shade(main, 1.12));
   face([[-0.44, -0.36], [-0.545, -0.28], [-0.56, 0.30], [-0.50, 0.36]], shade(main, 0.6));
-  // The upper rear band: body tone, sloping a touch outward as it
-  // drops from the deck toward the wing.
+  // The upper rear band: body tone, sloping outward to the wing.
   face([[-0.435, -0.36], [0.435, -0.36], [0.475, -0.235], [-0.475, -0.235]], shade(main, 1.02));
-  // The deck lid: the broad light top plane, a trapezoid narrower
-  // than the body — the surface that catches the sky.
+  // The deck lid: the broad light top plane — catches the sky.
   face([[-0.345, -0.50], [0.345, -0.50], [0.435, -0.36], [-0.435, -0.36]], shade(main, 1.42));
-  // Glass slivers at the lid's sides: near-black wedges between the
-  // lid's edge and the band's shoulder.
+  // Glass slivers: near-black wedges at the lid's sides.
   face([[0.345, -0.50], [0.375, -0.50], [0.465, -0.36], [0.435, -0.36]], darkN);
   face([[-0.345, -0.50], [-0.375, -0.50], [-0.465, -0.36], [-0.435, -0.36]], darkN);
-  // The rear face: one flat plane of body tone from under the wing
-  // to the valance — no seams, no stripe; the lights and the
-  // roundel are the only marks on it.
+  // The rear face: one flat plane of body tone, no seams — the
+  // lights and the roundel are the only marks on it.
   face([[-0.475, -0.095], [0.475, -0.095], [0.50, 0.36], [-0.50, 0.36]], shade(main, 0.97));
   ctx.strokeStyle = 'rgba(30,18,12,0.45)';
   ctx.lineWidth = Math.max(1, w * 0.006);
@@ -969,10 +949,9 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.lineTo(-0.50 * w, 0.36 * h);
   ctx.closePath();
   ctx.stroke();
-  // The wing: a low, wide bar crossing the middle — wider than the
-  // body — read by its hard dark edges: a dark line along its top, a
-  // thick dark front face under the light top plane, dark endplates,
-  // and two near-black mounts dropping to the face.
+  // The wing: a low, wide bar across the middle, read by its hard
+  // dark edges — dark top line, thick dark front face, endplates,
+  // two near-black mounts dropping to the face.
   face([[-0.60, -0.25], [0.60, -0.25], [0.575, -0.20], [-0.575, -0.20]], shade(main, 1.38));
   face([[-0.60, -0.25], [0.60, -0.25], [0.60, -0.232], [-0.60, -0.232]], shade(darkN, 0.55));
   face([[-0.575, -0.20], [0.575, -0.20], [0.575, -0.145], [-0.575, -0.145]], shade(darkN, 0.75));
@@ -980,12 +959,10 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   face([[0.60, -0.25], [0.575, -0.20], [0.575, -0.145], [0.60, -0.125]], shade(darkN, 0.55));
   face([[-0.305, -0.145], [-0.235, -0.145], [-0.235, -0.03], [-0.305, -0.03]], shade(darkN, 0.55));
   face([[0.235, -0.145], [0.305, -0.145], [0.305, -0.03], [0.235, -0.03]], shade(darkN, 0.55));
-  // The pale strip under the wing: light catching the face's top
-  // edge, a bright breath between the wing and the face.
+  // The pale strip under the wing: light on the face's top edge.
   face([[-0.475, -0.145], [0.475, -0.145], [0.475, -0.095], [-0.475, -0.095]], shade(main, 1.3));
-  // Tail lights: two plain red rectangles set wide in the face's
-  // upper-middle, in dark housings, with a pale line along the top
-  // of each lens. They flare while braking.
+  // Tail lights: two plain red rectangles in dark housings, a
+  // pale line along each lens top. They flare while braking.
   for (const sgn of [-1, 1]) {
     if (braking) {
       face([[sgn * 0.125, 0.005], [sgn * 0.405, 0.005], [sgn * 0.405, 0.195], [sgn * 0.125, 0.195]], 'rgba(255,64,32,0.3)');
@@ -994,14 +971,13 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
     face([[sgn * 0.155, 0.035], [sgn * 0.375, 0.035], [sgn * 0.375, 0.165], [sgn * 0.155, 0.165]], braking ? '#ff7a52' : '#ff4a3c');
     face([[sgn * 0.155, 0.035], [sgn * 0.375, 0.035], [sgn * 0.375, 0.065], [sgn * 0.155, 0.065]], 'rgba(255,190,160,0.8)');
   }
-  // Tyres: black masses at the lower corners, standing proud of the
-  // body's sides and below its bottom edge — the rig sits ON them.
+  // Tyres: black masses at the lower corners — the rig sits ON them.
   ctx.fillStyle = '#1b1917';
   ctx.beginPath();
   ctx.ellipse(-w * 0.50, h * 0.27, w * 0.088, h * 0.24, 0, 0, Math.PI * 2);
   ctx.ellipse(w * 0.50, h * 0.27, w * 0.088, h * 0.24, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Brake discs: a steel face at each tyre's centre, glowing with
+  // Brake discs: steel faces at the tyres' centres, glowing with
   // heat — COASTDOWN's own tell, small inside the black mass.
   ctx.fillStyle = '#3a3733';
   ctx.beginPath();
