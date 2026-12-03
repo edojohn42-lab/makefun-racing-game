@@ -91,7 +91,7 @@ export function setupShot(game, shotName, seed) {
     // The cover's chase camera (render-only; the sim never sees it): low
     // and close, sky compressed to the top third, the hero rig at a third
     // of the frame's width. The scene sells speed first.
-    race.camera = { cameraHeight: 400, horizon: 0.36, playerScale: 2.05, playerY: 0.845 };
+    race.camera = { cameraHeight: 350, horizon: 0.30, playerScale: 2.05, playerY: 0.845 };
     const lapLen = race.track.lapLength;
     const hairpinAt = 18 * 25; // section 3 of SUMMIT DROP
     race.player.z = lapLen + hairpinAt - 40;
@@ -153,6 +153,9 @@ export function setupShot(game, shotName, seed) {
     const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
     race.phase = 'countdown';
     race.countdown = 0.45;
+    // The grid's camera (render-only): lower and closer than live play,
+    // so the field and the gantry fill the frame, not the sky.
+    race.camera = { cameraHeight: 500, horizon: 0.34, playerScale: 1.7, playerY: 0.86 };
     race.player.speed = 0;
     race.player.x = 0;
     race.rivals.forEach((r, i) => {
@@ -212,6 +215,9 @@ export function setupShot(game, shotName, seed) {
     // The shadow event itself fires in the played sim and prints its own
     // floater; the director only freezes the floaters mid-flight.
     race.floaters.forEach((f) => { f.age = 0.5; });
+    // The shadow chase camera (render-only): the terminator and the
+    // tunnel sit lower in frame, the duel fills the road.
+    race.camera = { cameraHeight: 430, horizon: 0.36, playerScale: 1.75, playerY: 0.85 };
     game.screen = 'race';
     game.race = race;
     game.staged = true;

@@ -187,7 +187,7 @@ function renderRace(race) {
   const view = race.camera || null;
   drawSky(ctx, W, H, descent, game.time, race.shadow.active && race.round === 7, view);
   const roadX = race.track.segments[Math.floor(race.player.z / 25) % race.track.segments.length].roadX;
-  drawMountains(ctx, W, H, descent, roadX, view ? view.horizon * H : H * 0.52);
+  drawMountains(ctx, W, H, descent, roadX, view ? view.horizon * H : H * 0.52, view);
   const cam = drawRoad(ctx, race, W, H, view);
   drawRivals(ctx, race, W, H, cam);
   // The player rig: big, low, centre-bottom, discs glowing with heat.
@@ -196,6 +196,8 @@ function renderRace(race) {
     heat: race.player.heat,
     braking,
     number: String((race.positions.find((p) => p.rig === race.player) || {}).pos || 8),
+    smoke: race.player.heat > 520,
+    dust: (race.player.offRoad || race.player.drifting) && race.player.speed > 15,
   });
   drawParticles(ctx, game.particles);
   // HUD: corners only, road never covered. When staged, the bottom panels
