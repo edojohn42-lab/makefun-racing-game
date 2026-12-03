@@ -7,9 +7,8 @@
 import { SEGMENTS_PER_LAP, SEGMENT_LENGTH } from './config.js';
 
 export function buildTrack(descent) {
-  // Data contract: a descent's sections must fill exactly one lap. The
-  // repeat-until-full loop below would silently paper over a short or
-  // long descent — fail fast instead, at build time, with the descent named.
+  // Data contract: a descent's sections must fill exactly one lap —
+  // fail fast at build time rather than paper over a short descent.
   const sectionTotal = descent.sections.reduce((a, s) => a + s.n, 0);
   if (sectionTotal !== SEGMENTS_PER_LAP) {
     throw new Error(`buildTrack: ${descent.name} sections sum to ${sectionTotal}, not ${SEGMENTS_PER_LAP}`);
@@ -62,9 +61,8 @@ export function slopeAt(track, distance) {
   return segmentAt(track, distance).slope;
 }
 
-// The speed a corner asks for, in m/s. Sharp hairpins punish late braking;
-// gentle sweepers reward carrying speed. This is the sealed criterion in
-// numbers: corners that reward braking early.
+// The speed a corner asks for, in m/s. Sharp hairpins punish late
+// braking; gentle sweepers reward carrying speed.
 export function cornerLimitAt(track, distance) {
   const c = Math.abs(curveAt(track, distance));
   if (c >= 6) return 24;

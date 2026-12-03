@@ -44,9 +44,7 @@ function text(ctx, str, x, y, size, color, align, bold) {
 }
 
 // Part pictograms: one canvas vector icon per refit, from the
-// part's identity — disc, pad, duct, flap, ballast, fins, tyre,
-// coil, frame, paint, scoop, chute. One line weight, the
-// screen's own ink and accent; no images, no emoji.
+// part's identity. One line weight; no images, no emoji.
 function drawPartIcon(ctx, id, x, y, s, ink, accent) {
   const u = s / 24;
   ctx.save();
@@ -222,9 +220,8 @@ export function drawTitle(ctx, game, width, height) {
   text(ctx, MANIFEST_LINE, width / 2, height - 40, 17, GOLD, 'center', true);
 }
 
-// HOW IT WORKS: the game's own instruction sheet — controls, the
-// heat rule, and the field's nine telegraphed events with their
-// printed counters, all read from the data.
+// HOW IT WORKS: the game's own instruction sheet — controls,
+// the heat rule, the nine telegraphed events, all from data.
 export function drawHelp(ctx, game, width, height) {
   ctx.fillStyle = '#2a1150';
   ctx.fillRect(0, 0, width, height);
@@ -316,8 +313,7 @@ function resText(ctx, str, x, y, size, color, align, bold) {
 }
 
 // A drawn photo of the finish moment: the descent's own sky,
-// the terminator mass when the shadow ran, a road wedge, the
-// line, and the two rigs that decided it.
+// a road wedge, the line, the two rigs that decided it.
 function drawPhotoInset(ctx, race, game, x, y, w, h) {
   ctx.save();
   ctx.beginPath();
@@ -607,9 +603,8 @@ function bookText(ctx, str, x, y, size, color, align, bold) {
   resText(ctx, str, x, y, size, color, align, bold);
 }
 
-// A rig's side profile in its own colour. Four body shapes, one
-// per shape in the rig data, all drawn as the SAME low wide
-// coupe as drawRig: low deck, spoiler tick, haunched rear wheel.
+// A rig's side profile in its own colour: the SAME low wide
+// coupe as drawRig — low deck, spoiler tick, haunched rear wheel.
 function rigProfile(ctx, rig, x, y, w, h) {
   const shapes = {
     luge: [[2, 32], [2, 15], [1, 10], [10, 11], [13, 14], [38, 12], [70, 13], [95, 19], [98, 32]],

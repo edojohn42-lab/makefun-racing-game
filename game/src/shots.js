@@ -93,10 +93,11 @@ export function setupShot(game, shotName, seed) {
     const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
     race.phase = 'racing';
     race.countdown = 0;
-    // The cover's chase camera (render-only): low, hero centred
-    // on the axis, FULLY in frame at ~30% width, daylight
-    // palette; playerY 0.76 so the wheels clear the bottom strip.
-    race.camera = { cameraHeight: 235, horizon: 0.32, playerScale: 1.7, playerY: 0.76, day: true, cover: true };
+    // The cover's chase camera (render-only): lower, hero centred
+    // on the axis, FULLY in frame at ~35% width, bright coastal
+    // daylight (v17: SUMMIT DROP re-themed as a causeway — render
+    // layer only); playerY 0.76 so the wheels clear the strip.
+    race.camera = { cameraHeight: 205, horizon: 0.30, playerScale: 1.92, playerY: 0.76, day: true, cover: true, coast: true };
     // The strip-grammar cover layout (main.js branches on this flag).
     race.stripLayout = 'cover';
     const lapLen = race.track.lapLength;
