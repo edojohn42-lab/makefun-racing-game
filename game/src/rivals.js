@@ -1,8 +1,7 @@
 // COASTDOWN — rivals.js
 // One job: the other seven rigs. Each named driver coasts by the same
 // physics as the player, with one printed trait that bends one knob, and a
-// rubber band that keeps the field close for a whole race (sealed
-// criterion 2, verbatim).
+// rubber band that keeps the field close for a whole race.
 
 import { RIVALS } from './config.js';
 import { makeRigState, stepRig } from './physics.js';

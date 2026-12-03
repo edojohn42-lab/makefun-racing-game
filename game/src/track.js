@@ -1,8 +1,7 @@
 // COASTDOWN — track.js
 // One job: the road model. A descent is a ring of segments; each segment
 // carries a curve, a slope (height change per segment) and a running height.
-// Laps are literal: the road loops through a lit return tunnel, and the
-// elevation ribbon on the HUD prints the same shape the road draws.
+// Laps are literal: the road loops through a lit return tunnel.
 
 import { SEGMENTS_PER_LAP, SEGMENT_LENGTH } from './config.js';
 

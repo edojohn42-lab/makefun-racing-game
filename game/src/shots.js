@@ -1,8 +1,7 @@
 // COASTDOWN — shots.js
-// One job: the ?shot= director. Named scenes over ONE canonical
-// seeded run (seed 1): set up with the game's own functions,
-// play the real sim, freeze ONE frame, never start the loop.
-// Nothing is painted on afterwards — every word is the game's.
+// The ?shot= director: named scenes over ONE canonical seeded
+// run (seed 1) — set up with the game's own functions, play
+// the real sim, freeze ONE frame. Nothing painted on after.
 
 import { CHAMPIONSHIP, DESCENTS, RIGS } from './config.js';
 import { createRace, updateRace, pushFloater, finishRace } from './race.js';
@@ -81,31 +80,27 @@ export function setupShot(game, shotName, seed) {
   game.results = [];
 
   if (shotName === 'cover') {
-    // COVER STAGING A (shipped): v14's tense braking moment on
-    // v15's road — lap 2/3, VALLEY RETURN, P3 about to take P2,
-    // discs glowing. The freeze sits on the longest gentle run
-    // so the axis runs down the frame's middle; lift pylons and
-    // the start-light pillar (segment 3, via the lap wrap)
-    // furnish the left verge. (Staging B — a BRAKE OR BEACH
-    // exit-acceleration frame — was built and audited in v16;
-    // A won on furniture, both pills live, disc glow. REPORT.md.)
+    // COVER STAGING A (shipped): the tense braking moment —
+    // lap 2/3, VALLEY RETURN, P3 about to take P2, discs
+    // glowing. The freeze sits on the longest gentle run so
+    // the axis runs down the frame's middle; lift pylons and
+    // the start-light pillar furnish the left verge.
     const descent = DESCENTS.find((d) => d.id === 'summit');
     const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
     race.phase = 'racing';
     race.countdown = 0;
-    // The cover's chase camera (render-only): lower, hero centred
-    // on the axis, FULLY in frame at ~35% width, bright coastal
-    // daylight (v17: SUMMIT DROP re-themed as a causeway — render
-    // layer only); playerY 0.76 so the wheels clear the strip.
+    // The cover's chase camera (render-only): lower, hero
+    // centred, FULLY in frame at ~35% width, bright coastal
+    // daylight (SUMMIT DROP as a causeway — render layer only);
+    // playerY 0.76 so the wheels clear the strip.
     race.camera = { cameraHeight: 205, horizon: 0.30, playerScale: 1.92, playerY: 0.76, day: true, cover: true, coast: true };
     // The strip-grammar cover layout (main.js branches on this flag).
     race.stripLayout = 'cover';
     const lapLen = race.track.lapLength;
-    // LAP 1 PASS (staging A): on lap 1 the player arrived at the
-    // return's end too hot and braked HARD through its entry —
-    // drive that pass now so its marks are honestly on the road
-    // ahead at the freeze (only a previous lap's marks can show:
-    // the first strips project below the frame).
+    // LAP 1 PASS (staging A): on lap 1 the player braked HARD
+    // through the return's entry — drive that pass now so its
+    // marks are honestly on the road ahead at the freeze (only
+    // a previous lap's marks can show).
     race.player.z = 44 * 25;
     race.player.dist = race.player.z;
     race.player.speed = 55;

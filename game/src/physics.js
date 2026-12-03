@@ -1,8 +1,7 @@
 // COASTDOWN — physics.js
 // One job: motion. No engine: slope feeds speed, brakes spend it, heat is
 // the price. Pure functions, no DOM — the node sim harness imports this
-// file directly, so the staged screenshots and the played game share one
-// physics truth.
+// file directly, so screenshots and play share one physics truth.
 
 import { slopeAt, cornerLimitAt } from './track.js';
 

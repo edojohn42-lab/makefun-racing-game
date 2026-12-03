@@ -104,9 +104,7 @@ export const RIGS = [
 
 // ---- rivals: 8 named drivers. trait prints on results
 // and drives one behaviour knob each; next states what
-// stepRival does next; counter is the printed answer. (Vents:
-// HEAT HOARDER 420°, standard 540°, LATE BRAKER 640°; brakes
-// fade past 500° for every rig.)
+// stepRival does next; counter is the printed answer.
 export const RIVALS = [
   { name: 'PIP QUICK', trait: 'LATE BRAKER', pace: 1.03, brakeLate: 1.25, color: '#f2c14e', next: 'RIDES HIS DISCS TO 640° BEFORE HE VENTS', counter: 'HIS BRAKES FADE PAST 500° — ATTACK LATE' },
   { name: 'TOMMO BRAKE', trait: 'HEAT HOARDER', pace: 1.02, brakeLate: 1.0, color: '#2f6fe0', next: 'VENTS AT 420° — FIRST TO COOL HIS DISCS', counter: 'HOLD YOUR HEAT — PASS HIM AS HE VENTS' },
