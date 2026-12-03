@@ -6,12 +6,15 @@
 
 import {
   RIGS, REFITS, DESCENTS, CHAMPIONSHIP, PROMISED, MANIFEST_LINE,
+  RIVALS, EVENTS, FEATS, CORNERS_TOTAL, CHAMPIONSHIP_LAPS,
+  CHAMPIONSHIP_DISTANCE_M, CHAMPIONSHIP_DROP_M, DROP_BY_DESCENT,
 } from './config.js';
 import { createRace, updateRace, tickFeat } from './race.js';
+import { buildTrack } from './track.js';
 import { drawSky, drawMountains, drawRoad, drawRivals, drawRig, drawParticles, updateParticles } from './render.js';
 import {
   drawPosTower, drawLapBar, drawSpeed, drawHeatBar, drawElevationRibbon,
-  drawEventBanner, drawFloaters, drawIntentCard, drawManifestFooter, drawCountdown,
+  drawEventBanner, drawCreedPlate, drawFloaters, drawIntentCard, drawManifestFooter, drawCountdown,
 } from './hud.js';
 import { drawTitle, drawGarage, drawResults, drawLedger } from './screens.js';
 import { initAudio, updateAudio, playBlip, playFanfare, setMuted } from './audio.js';
@@ -49,15 +52,24 @@ export function runSelfCheck() {
   check('descents', DESCENTS.length, PROMISED.descents);
   check('rigs', RIGS.length, PROMISED.rigs);
   check('refits', REFITS.length, PROMISED.refits);
-  const feats = 15;
-  check('feats', feats, PROMISED.feats);
+  check('feats', FEATS.length, PROMISED.feats);
   check('rounds', CHAMPIONSHIP.length, PROMISED.rounds);
-  check('rivals', 8, PROMISED.rivals);
-  check('events', 9, PROMISED.events);
+  check('rivals', RIVALS.length, PROMISED.rivals);
+  check('events', EVENTS.length, PROMISED.events);
+  // The manifest's big totals, recomputed from the data they describe.
+  check('corners', CORNERS_TOTAL, PROMISED.corners);
+  check('laps', CHAMPIONSHIP_LAPS, PROMISED.laps);
+  check('distanceM', CHAMPIONSHIP_DISTANCE_M, PROMISED.distanceM);
+  check('dropM', CHAMPIONSHIP_DROP_M, PROMISED.dropM);
   // Every descent's sections must fill exactly one lap.
   for (const d of DESCENTS) {
     const total = d.sections.reduce((s, x) => s + x.n, 0);
     if (total !== 64) problems.push(`${d.name}: sections fill ${total} segments, need 64`);
+    // The printed drop must match the track model's own integral.
+    const modelled = buildTrack(d).totalDrop;
+    if (Math.abs(modelled - DROP_BY_DESCENT[d.id]) > 0.01) {
+      problems.push(`${d.name}: drop prints ${DROP_BY_DESCENT[d.id]}, track falls ${modelled}`);
+    }
   }
   game.selfCheck = problems;
   return problems;
@@ -170,14 +182,17 @@ function spawnParticles(race, dt) {
 
 function renderRace(race) {
   const descent = race.descent;
-  drawSky(ctx, W, H, descent, game.time, race.shadow.active && race.round === 7);
+  // The director's camera, when a staged frame sets one (race.camera):
+  // a lower, closer chase view. Live play never sets it.
+  const view = race.camera || null;
+  drawSky(ctx, W, H, descent, game.time, race.shadow.active && race.round === 7, view);
   const roadX = race.track.segments[Math.floor(race.player.z / 25) % race.track.segments.length].roadX;
-  drawMountains(ctx, W, H, descent, roadX, H * 0.52);
-  const cam = drawRoad(ctx, race, W, H);
+  drawMountains(ctx, W, H, descent, roadX, view ? view.horizon * H : H * 0.52);
+  const cam = drawRoad(ctx, race, W, H, view);
   drawRivals(ctx, race, W, H, cam);
   // The player rig: big, low, centre-bottom, discs glowing with heat.
   const braking = !!(keys.ArrowDown || keys.s || keys[' ']);
-  drawRig(ctx, W / 2, H * 0.86, 1.15, RIGS[game.rigIndex], {
+  drawRig(ctx, W / 2, view ? view.playerY * H : H * 0.86, view ? view.playerScale : 1.15, RIGS[game.rigIndex], {
     heat: race.player.heat,
     braking,
     number: String((race.positions.find((p) => p.rig === race.player) || {}).pos || 8),
@@ -192,6 +207,11 @@ function renderRace(race) {
   drawSpeed(ctx, race, W, H, lift);
   drawHeatBar(ctx, race, W, H, lift);
   drawEventBanner(ctx, race, W);
+  // The staged frames carry the creed plate in the banner's slot whenever
+  // no event banner is speaking: the difference, readable in one glance.
+  if (game.staged && race.phase === 'racing' && !race.activeEvent) {
+    drawCreedPlate(ctx, race, W);
+  }
   drawIntentCard(ctx, race, 16, H - 260);
   drawFloaters(ctx, race, W, H);
   if (race.phase === 'countdown') drawCountdown(ctx, race, W, H);

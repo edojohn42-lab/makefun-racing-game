@@ -13,8 +13,6 @@ export const ROAD_HALF_WIDTH = 1400; // world units, half the road width
 export const RACE_FIELD = 8; // rigs on the grid
 export const CHAMPIONSHIP_ROUNDS = 7;
 export const POINTS_TABLE = [25, 18, 15, 12, 10, 8, 6, 4];
-export const MANIFEST_LINE =
-  '4 DESCENTS · 6 RIGS · 8 RIVALS · 12 REFITS · 9 EVENTS · 15 FEATS · 7 ROUNDS';
 
 // ---- descents: 4 mountain circuits. Each section is {n segments, curve,
 // slope (metres of height change per segment; negative = downhill), note}.
@@ -180,6 +178,33 @@ export const CHAMPIONSHIP = [
   { round: 7, descent: 'lastlight', label: 'ROUND 7 · THE SHADOW FINAL' },
 ];
 
+// ---- counted totals: every number the manifest prints, derived from the
+// data above — never typed twice. A corner is a section whose curve is not
+// zero (the road genuinely turns there; cornerLimitAt prices it). Drop is
+// the lap's height loss, the same sum buildTrack integrates.
+export const CORNERS_TOTAL = DESCENTS.reduce(
+  (sum, d) => sum + d.sections.filter((s) => s.curve !== 0).length, 0,
+);
+export const DROP_BY_DESCENT = Object.fromEntries(DESCENTS.map((d) => [
+  d.id,
+  -d.sections.reduce((sum, s) => sum + s.slope * s.n, 0),
+]));
+export const CHAMPIONSHIP_LAPS = CHAMPIONSHIP.length * LAPS;
+export const CHAMPIONSHIP_DISTANCE_M =
+  CHAMPIONSHIP_LAPS * SEGMENTS_PER_LAP * SEGMENT_LENGTH;
+export const CHAMPIONSHIP_DROP_M = Math.round(
+  CHAMPIONSHIP.reduce((sum, m) => sum + DROP_BY_DESCENT[m.descent] * LAPS, 0),
+);
+
+// The counted manifest, printed on the title and in the footer of every
+// staged frame. Built from the data, so it cannot drift from the game.
+export const MANIFEST_LINE =
+  `${DESCENTS.length} DESCENTS · ${CORNERS_TOTAL} CORNERS · ${RIGS.length} RIGS · `
+  + `${RIVALS.length} RIVALS · ${REFITS.length} REFITS · ${EVENTS.length} EVENTS · `
+  + `${FEATS.length} FEATS · ${CHAMPIONSHIP_LAPS} LAPS · `
+  + `${(CHAMPIONSHIP_DISTANCE_M / 1000).toFixed(1)} KM · `
+  + `${CHAMPIONSHIP_DROP_M.toLocaleString('en-US')} M OF DROP`;
+
 // ---- boot self-check: every count the game promises, asserted on load.
 export const PROMISED = {
   descents: 4,
@@ -189,4 +214,8 @@ export const PROMISED = {
   events: 9,
   feats: 15,
   rounds: 7,
+  corners: 20,
+  laps: 21,
+  distanceM: 33600,
+  dropM: 2550,
 };

@@ -20,43 +20,48 @@ function hash01(n) {
   return (h >>> 0) / 4294967296;
 }
 
-function project(p, cameraZ, cameraX, cameraY, width, height) {
+function project(p, cameraZ, cameraX, cameraY, width, height, horizonY) {
   const dz = p.z - cameraZ;
   const scale = CAMERA_DEPTH / Math.max(1, dz);
   return {
     x: width / 2 + scale * (p.x - cameraX) * (width / 2),
-    y: height / 2 - scale * (p.y - cameraY) * (height / 2),
+    y: (horizonY ?? height / 2) - scale * (p.y - cameraY) * (height / 2),
     w: scale * ROAD_HALF_WIDTH * (width / 2),
     scale,
   };
 }
 
-export function drawSky(ctx, width, height, descent, raceTime, shadowOn) {
-  const g = ctx.createLinearGradient(0, 0, 0, height * 0.62);
+// A view is the director's camera for a staged frame: { cameraHeight,
+// horizon (fraction of height), playerScale, playerY (fraction) }. Live
+// play passes no view and gets the standard camera, untouched.
+export function drawSky(ctx, width, height, descent, raceTime, shadowOn, view) {
+  const horizonY = view ? view.horizon * height : height * 0.62;
+  // Flat poster bands, three solid masses of colour — no gradient wash.
   const sky = descent.sky;
-  g.addColorStop(0, sky[0]);
-  g.addColorStop(0.55, sky[1]);
-  g.addColorStop(1, sky[2]);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, width, height * 0.62);
-  // Sun disc, low and warm on every descent.
+  ctx.fillStyle = sky[0];
+  ctx.fillRect(0, 0, width, horizonY * 0.45);
+  ctx.fillStyle = sky[1];
+  ctx.fillRect(0, horizonY * 0.45, width, horizonY * 0.32);
+  ctx.fillStyle = sky[2];
+  ctx.fillRect(0, horizonY * 0.77, width, horizonY * 0.23 + 2);
+  // Sun: two flat discs — a pale halo and a solid core.
   const sunX = width * 0.78;
-  const sunY = height * 0.16 + Math.sin(raceTime * 0.05) * 4;
-  const sg = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 90);
-  sg.addColorStop(0, 'rgba(255,244,200,0.95)');
-  sg.addColorStop(0.4, 'rgba(255,210,120,0.55)');
-  sg.addColorStop(1, 'rgba(255,210,120,0)');
-  ctx.fillStyle = sg;
-  ctx.fillRect(sunX - 95, sunY - 95, 190, 190);
+  const sunY = (view ? horizonY - height * 0.30 : height * 0.16) + Math.sin(raceTime * 0.05) * 4;
+  ctx.fillStyle = 'rgba(255,214,130,0.35)';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 88, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffedb8';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 36, 0, Math.PI * 2);
+  ctx.fill();
   if (shadowOn) {
-    // The terminator wall: dusk-violet pressing down from the top, with a
-    // hard edge at the horizon — the shadow you are outrunning, visible.
-    const sh = ctx.createLinearGradient(0, 0, 0, height * 0.42);
-    sh.addColorStop(0, 'rgba(38,24,72,0.72)');
-    sh.addColorStop(0.75, 'rgba(38,24,72,0.45)');
-    sh.addColorStop(1, 'rgba(38,24,72,0)');
-    ctx.fillStyle = sh;
-    ctx.fillRect(0, 0, width, height * 0.42);
+    // The terminator wall: dusk-violet pressing down from the top in two
+    // flat bands with a hard lower edge — the shadow you are outrunning.
+    ctx.fillStyle = 'rgba(38,24,72,0.62)';
+    ctx.fillRect(0, 0, width, height * 0.30);
+    ctx.fillStyle = 'rgba(38,24,72,0.34)';
+    ctx.fillRect(0, height * 0.30, width, height * 0.12);
     // The sun, half-eaten by the wall.
     ctx.fillStyle = 'rgba(38,24,72,0.6)';
     ctx.beginPath();
@@ -110,7 +115,7 @@ function shade(hex, factor) {
 }
 
 // The road itself: one trapezoid per segment, walked front to back.
-export function drawRoad(ctx, race, width, height) {
+export function drawRoad(ctx, race, width, height, view) {
   const track = race.track;
   const segs = track.segments;
   const playerZ = race.player.z;
@@ -120,11 +125,11 @@ export function drawRoad(ctx, race, width, height) {
   const playerY = playerSeg.y + playerSeg.slope * basePercent;
   const cameraZ = playerZ - 0;
   const cameraX = race.player.x * ROAD_HALF_WIDTH * 0.9;
-  const cameraY = playerY + CAMERA_HEIGHT;
+  const cameraY = playerY + (view ? view.cameraHeight : CAMERA_HEIGHT);
 
   let x = 0;
   let dx = -(segs[baseIndex].curve * basePercent);
-  const horizonY = height * 0.52;
+  const horizonY = view ? view.horizon * height : height * 0.52;
   const fog = race.activeEvent && race.activeEvent.id === 'fog';
   const proj = []; // one screen projection per drawn segment, for sprites
 
@@ -135,8 +140,8 @@ export function drawRoad(ctx, race, width, height) {
     const segZ2 = segZ1 + SEGMENT_LENGTH;
     const y1 = seg.y;
     const y2 = segs[(baseIndex + n + 1) % segs.length].y;
-    const p1 = project({ x: x, y: y1, z: segZ1 }, cameraZ, cameraX, cameraY, width, height);
-    const p2 = project({ x: x + dx * 2, y: y2, z: segZ2 }, cameraZ, cameraX, cameraY, width, height);
+    const p1 = project({ x: x, y: y1, z: segZ1 }, cameraZ, cameraX, cameraY, width, height, horizonY);
+    const p2 = project({ x: x + dx * 2, y: y2, z: segZ2 }, cameraZ, cameraX, cameraY, width, height, horizonY);
     proj[DRAW_DISTANCE - 1 - n] = { x: p1.x, y: p1.y, w: p1.w, scale: p1.scale };
     const grassAlt = ((baseIndex + n) % 2 === 0);
     const grass = grassAlt ? track.descent.ground : shade(track.descent.ground, 0.88);
@@ -210,13 +215,17 @@ export function drawRoad(ctx, race, width, height) {
   return { cameraZ, cameraX, cameraY, horizonY, proj, baseIndex };
 }
 
-// A gravity rig seen from behind: low wide body, rear wing, two brake
-// discs that glow with heat, livery stripe, number plate.
+// A gravity rig from behind, three-quarter shade: a bold flat wedge in
+// two tones — bright deck, dark diffuser — with a canopy humped to the
+// left, the right flank in shade, a full-width tail-light bar, spoiler
+// endplates, glowing brake discs and the number plate.
 export function drawRig(ctx, x, y, scale, rig, opts) {
   const w = 190 * scale;
   const h = 105 * scale;
   const heat = opts.heat || 0;
   const braking = !!opts.braking;
+  const main = rig.color || '#c94f3d';
+  const dark = rig.dark || '#333';
   ctx.save();
   ctx.translate(x, y);
   // Shadow.
@@ -224,8 +233,17 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.beginPath();
   ctx.ellipse(0, h * 0.42, w * 0.52, h * 0.1, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Body: low wedge.
-  ctx.fillStyle = rig.color || '#c94f3d';
+  // Diffuser: the dark lower mass the body sits on.
+  ctx.fillStyle = dark;
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.52, h * 0.4);
+  ctx.lineTo(-w * 0.46, h * 0.05);
+  ctx.lineTo(w * 0.46, h * 0.05);
+  ctx.lineTo(w * 0.52, h * 0.4);
+  ctx.closePath();
+  ctx.fill();
+  // Body: low wedge in the livery colour.
+  ctx.fillStyle = main;
   ctx.beginPath();
   ctx.moveTo(-w * 0.5, h * 0.38);
   ctx.lineTo(-w * 0.42, -h * 0.18);
@@ -235,14 +253,49 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.lineTo(w * 0.5, h * 0.38);
   ctx.closePath();
   ctx.fill();
-  // Rear wing.
-  ctx.fillStyle = rig.dark || '#333';
+  // Right flank in shade — the three-quarter cue: one flat darker mass
+  // over the body's right third, following the wedge.
+  ctx.fillStyle = 'rgba(20,12,8,0.28)';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.08, -h * 0.42);
+  ctx.lineTo(w * 0.3, -h * 0.42);
+  ctx.lineTo(w * 0.42, -h * 0.18);
+  ctx.lineTo(w * 0.5, h * 0.38);
+  ctx.lineTo(w * 0.16, h * 0.38);
+  ctx.closePath();
+  ctx.fill();
+  // Canopy: a dark hump offset left of centre, pale rim light on its
+  // left edge — the driver sits here, the car turns away to the right.
+  ctx.fillStyle = dark;
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.30, -h * 0.40);
+  ctx.lineTo(-w * 0.24, -h * 0.58);
+  ctx.lineTo(w * 0.02, -h * 0.58);
+  ctx.lineTo(w * 0.10, -h * 0.40);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,246,220,0.75)';
+  ctx.fillRect(-w * 0.245, -h * 0.575, w * 0.035, h * 0.16);
+  // Rear wing with endplates.
+  ctx.fillStyle = dark;
   ctx.fillRect(-w * 0.48, -h * 0.52, w * 0.96, h * 0.12);
   ctx.fillRect(-w * 0.44, -h * 0.42, w * 0.08, h * 0.14);
   ctx.fillRect(w * 0.36, -h * 0.42, w * 0.08, h * 0.14);
+  ctx.fillRect(-w * 0.50, -h * 0.60, w * 0.045, h * 0.24);
+  ctx.fillRect(w * 0.455, -h * 0.60, w * 0.045, h * 0.24);
   // Livery stripe.
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.fillRect(-w * 0.06, -h * 0.42, w * 0.12, h * 0.8);
+  // Tail-light bar: two bright blocks on a dark-red strip — the lights
+  // every chase view reads first.
+  ctx.fillStyle = '#5e130d';
+  ctx.fillRect(-w * 0.44, -h * 0.13, w * 0.88, h * 0.13);
+  ctx.fillStyle = '#ff4a3c';
+  ctx.fillRect(-w * 0.42, -h * 0.115, w * 0.24, h * 0.10);
+  ctx.fillRect(w * 0.18, -h * 0.115, w * 0.24, h * 0.10);
+  ctx.fillStyle = '#ff9a80';
+  ctx.fillRect(-w * 0.42, -h * 0.115, w * 0.24, h * 0.035);
+  ctx.fillRect(w * 0.18, -h * 0.115, w * 0.24, h * 0.035);
   // Brake discs: glow orange-red with heat, brighter while braking.
   const glow = Math.max(0, (heat - 300) / 500) + (braking ? 0.35 : 0);
   if (glow > 0.05) {
@@ -291,20 +344,33 @@ export function drawRivals(ctx, race, width, height, cam) {
     const anchored = screenY > height * 0.80 || s > 1.3;
     items.push({ r, dz, screenX, screenY, s, anchored });
   }
-  // Stagger anchored rivals by distance, nearest first, so a starting grid
-  // reads as two receding columns instead of one piled rig.
+  // Stagger anchored rivals by distance, nearest first, in two receding
+  // columns flanking the player's rig: the nearest stands just ahead of
+  // the player's nose on its own side of the road, each next one higher
+  // up the road, smaller, and a step closer to the centre line. Columns
+  // are placed against the player's footprint, so a duel — or a starting
+  // grid — never hides under the player's rig or the corner panels.
+  const view = race.camera || null;
+  const pScale = view ? view.playerScale : 1.15;
+  const pY = (view ? view.playerY : 0.86) * height;
+  const pHalfW = 190 * pScale * 0.55;
+  const pTop = pY - 105 * pScale * 0.55;
   const anchored = items.filter((it) => it.anchored).sort((a, b) => a.dz - b.dz);
-  anchored.forEach((it, rank) => {
-    const ref = cam.proj[8] || { x: width / 2, w: 100 };
-    it.screenX = ref.x + it.r.x * 0.9 * ref.w;
-    it.screenX = Math.max(360, Math.min(width - 360, it.screenX));
-    it.screenY = height * 0.92 - rank * 18;
-    it.s = Math.max(0.5, 1.25 - rank * 0.08);
+  const colRank = { left: 0, right: 0 };
+  anchored.forEach((it) => {
+    const side = it.r.x < 0 ? 'left' : 'right';
+    const rank = colRank[side]++;
+    const s = Math.max(0.55, 1.12 * Math.pow(0.82, rank));
+    const halfW = 190 * s * 0.58;
+    const off = pHalfW * 0.58 + halfW + 12 - rank * 30;
+    it.s = s;
+    it.screenX = width / 2 + (side === 'left' ? -off : off);
+    it.screenY = Math.max(height * 0.40, pTop - 34 - rank * 104);
   });
   // Draw far-to-near so nearer rigs overlap farther ones.
   for (const it of items) {
     const { r, screenX, screenY, s } = it;
-    drawRig(ctx, screenX, screenY, s, { color: r.color || '#888', dark: '#333' }, {
+    drawRig(ctx, screenX, screenY, s, { color: (r.rig && r.rig.color) || r.color || '#888', dark: '#333' }, {
       heat: r.heat,
       braking: r.heat > 400,
       number: String((race.positions.find((p) => p.rig === r) || {}).pos || '?'),

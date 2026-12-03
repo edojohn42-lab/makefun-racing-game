@@ -85,7 +85,7 @@ export function drawTitle(ctx, game, width, height) {
   ctx.lineWidth = 3;
   ctx.strokeText('COASTDOWN', width / 2, 150);
   text(ctx, 'NO ENGINE. NO MERCY.', width / 2, 235, 34, GOLD, 'center', true);
-  text(ctx, 'GRAVITY IS YOUR MOTOR. BRAKES ARE YOUR WEAPON.', width / 2, 275, 18, PARCHMENT, 'center', true);
+  text(ctx, 'GRAVITY IS YOUR MOTOR — NOTHING TO BURN FOR BOOST · HEAT ONLY THREATENS: VENT OR FADE', width / 2, 275, 17, PARCHMENT, 'center', true);
   const pulse = 0.65 + 0.35 * Math.sin(game.time * 3);
   ctx.globalAlpha = pulse;
   text(ctx, 'PRESS ENTER TO RACE', width / 2, height - 120, 28, PARCHMENT, 'center', true);

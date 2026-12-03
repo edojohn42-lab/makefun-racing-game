@@ -8,6 +8,7 @@
 import { CHAMPIONSHIP, DESCENTS, RIGS } from './config.js';
 import { createRace, updateRace, pushFloater, finishRace } from './race.js';
 import { cornerLimitAt, nextCornerAt } from './track.js';
+import { gravityFeedPercent } from './physics.js';
 import { mulberry32, hashSeed } from './rng.js';
 
 export const SHOT_NAMES = ['cover', 'start', 'shadow', 'finish'];
@@ -87,6 +88,10 @@ export function setupShot(game, shotName, seed) {
     const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
     race.phase = 'racing';
     race.countdown = 0;
+    // The cover's chase camera (render-only; the sim never sees it): low
+    // and close, sky compressed to the top third, the hero rig at a third
+    // of the frame's width. The scene sells speed first.
+    race.camera = { cameraHeight: 400, horizon: 0.36, playerScale: 2.05, playerY: 0.845 };
     const lapLen = race.track.lapLength;
     const hairpinAt = 18 * 25; // section 3 of SUMMIT DROP
     race.player.z = lapLen + hairpinAt - 40;
@@ -131,7 +136,10 @@ export function setupShot(game, shotName, seed) {
         : { steer: 0.12, brake: 0.8, vent: false, chute: false };
     };
     simulateRace(race, 90, driver);
-    pushFloater(race, 'GRAVITY FEED +14%', 'info');
+    // The feed floater prints the slope's real number at the freeze point,
+    // so it agrees with the creed plate and the speed plate to the digit.
+    const feedSeg = race.track.segments[Math.floor(race.player.z / 25) % race.track.segments.length];
+    pushFloater(race, `GRAVITY FEED +${gravityFeedPercent(feedSeg.slope)}%`, 'info');
     race.floaters.forEach((f) => { f.age = 0.7; });
     game.screen = 'race';
     game.race = race;
