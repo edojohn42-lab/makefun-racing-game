@@ -104,7 +104,7 @@ export function setupShot(game, shotName, seed) {
     // FULLY in frame at ~30% of the width, daylight palette
     // (view.day). view.cover also flags the frame-edge dressing to
     // balance both sides of the axis. The scene sells speed first.
-    race.camera = { cameraHeight: 235, horizon: 0.32, playerScale: 1.7, playerY: 0.845, day: true, cover: true };
+    race.camera = { cameraHeight: 235, horizon: 0.32, playerScale: 1.7, playerY: 0.80, day: true, cover: true };
     // The four-plate cover layout (main.js branches on this flag).
     race.coverLayout = true;
     const lapLen = race.track.lapLength;

@@ -37,13 +37,28 @@ function project(p, cameraZ, cameraX, cameraY, width, height, horizonY) {
 export function drawSky(ctx, width, height, descent, raceTime, shadowOn, view) {
   const horizonY = view ? view.horizon * height : height * 0.62;
   // Flat poster bands, three solid masses of colour — no gradient wash.
-  const sky = descent.sky;
-  ctx.fillStyle = sky[0];
-  ctx.fillRect(0, 0, width, horizonY * 0.45);
-  ctx.fillStyle = sky[1];
-  ctx.fillRect(0, horizonY * 0.45, width, horizonY * 0.32);
-  ctx.fillStyle = sky[2];
-  ctx.fillRect(0, horizonY * 0.77, width, horizonY * 0.23 + 2);
+  // Daylight views run the bands through the day grade (muted peach
+  // and dusty horizon, the reference's register); every other view
+  // takes the descent's sky as data.
+  const sky = view && view.day ? descent.sky.map(gradeDay) : descent.sky;
+  if (view && view.day) {
+    // Daylight skies run as one smooth wash through the three graded
+    // bands — peach deepening to the dusty horizon, the reference's
+    // airbrushed sky. Every other view keeps the flat poster bands.
+    const grad = ctx.createLinearGradient(0, 0, 0, horizonY + 2);
+    grad.addColorStop(0, sky[0]);
+    grad.addColorStop(0.55, sky[1]);
+    grad.addColorStop(1, sky[2]);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, horizonY + 2);
+  } else {
+    ctx.fillStyle = sky[0];
+    ctx.fillRect(0, 0, width, horizonY * 0.45);
+    ctx.fillStyle = sky[1];
+    ctx.fillRect(0, horizonY * 0.45, width, horizonY * 0.32);
+    ctx.fillStyle = sky[2];
+    ctx.fillRect(0, horizonY * 0.77, width, horizonY * 0.23 + 2);
+  }
   // Sun: two flat discs — a pale halo and a solid core. In a staged
   // view the sun rides lower (just above the compressed horizon) so it
   // stays in frame instead of clipping off the top.
@@ -95,6 +110,7 @@ export function drawMountains(ctx, width, height, descent, offsetX, horizonY, vi
         { base: 0, amp: 120, drop: 0, shadeF: 1.35, bottom: 40 },
         { base: 26, amp: 70, drop: 14, shadeF: 0.9, bottom: 40 },
       ];
+  const rock = view && view.day ? gradeDay(descent.rock) : descent.rock;
   for (let layer = 0; layer < layers.length; layer++) {
     const L = layers[layer];
     const base = horizonY + L.base;
@@ -108,7 +124,7 @@ export function drawMountains(ctx, width, height, descent, offsetX, horizonY, vi
     }
     ctx.lineTo(width, horizonY + L.bottom);
     ctx.closePath();
-    ctx.fillStyle = shade(descent.rock, L.shadeF);
+    ctx.fillStyle = shade(rock, L.shadeF);
     ctx.fill();
     // Snow caps on the far ridge — same hash as the ridge itself, so the
     // cap sits on its own peak instead of floating above it.
@@ -135,6 +151,33 @@ function shade(hex, factor) {
   const g = Math.min(255, Math.round(((n >> 8) & 255) * factor));
   const b = Math.min(255, Math.round((n & 255) * factor));
   return `rgb(${r},${g},${b})`;
+}
+
+// The daylight grade (v11): the staged day frames are graded toward
+// the muted, warm-grey register the reference covers live in —
+// saturation pulled down, every hue mixed a step toward warm grey —
+// while the HUD plates keep their full-strength navy/gold/red/teal
+// (those live in hud.js and never pass through here). Applied ONLY
+// where a view carries the director's `day` flag: live play, the
+// dusk frame and the other descents render exactly as before.
+function gradeDay(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255;
+  let g = (n >> 8) & 255;
+  let b = n & 255;
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  const grey = (mx + mn) / 2;
+  // Desaturate: pull each channel toward the colour's own mid-grey.
+  r = grey + (r - grey) * 0.55;
+  g = grey + (g - grey) * 0.55;
+  b = grey + (b - grey) * 0.55;
+  // Warm shift: mix toward a warm grey (the reference's dust tone).
+  r += (171 - r) * 0.16;
+  g += (158 - g) * 0.16;
+  b += (138 - b) * 0.16;
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return `#${c(r)}${c(g)}${c(b)}`;
 }
 
 // ---- track furniture data, derived once per track from its sections --
@@ -207,6 +250,12 @@ export function drawRoad(ctx, race, width, height, view) {
   // the bright, airy register of a morning descent. Live play and the
   // dusk frame keep the standard palette untouched.
   const day = !!(view && view.day);
+  // The day grade's source colours: the descent's ground and rock run
+  // through gradeDay once per frame, and every daylight surface below
+  // shades from those — sage-olive ground, dusty rock — instead of
+  // the raw data. Non-day views keep the raw colours untouched.
+  const groundG = day ? gradeDay(track.descent.ground) : track.descent.ground;
+  const rockG = day ? gradeDay(track.descent.rock) : track.descent.rock;
   const furn = trackFurniture(track);
   // Where the tunnel mouth stands, in strips ahead. When it is close
   // (its rock face actually drawn), it occludes what stands beyond it:
@@ -231,8 +280,12 @@ export function drawRoad(ctx, race, width, height, view) {
     const p2 = project({ x: x + dx * 2, y: y2, z: segZ2 }, cameraZ, cameraX, cameraY, width, height, horizonY);
     proj[DRAW_DISTANCE - 1 - n] = { x: p1.x, y: p1.y, w: p1.w, scale: p1.scale };
     const grassAlt = ((baseIndex + n) % 2 === 0);
+    // Daylight grass: graded sage, and the two alternating tones drawn
+    // close together (1.20 / 1.10 of the graded base) — the strip
+    // alternation still ticks past, but as a murmur, not the strong
+    // herringbone the raw 1.52 / 1.34 pair printed.
     const grass = day
-      ? (grassAlt ? shade(track.descent.ground, 1.52) : shade(track.descent.ground, 1.34))
+      ? (grassAlt ? shade(groundG, 1.20) : shade(groundG, 1.10))
       : (grassAlt ? track.descent.ground : shade(track.descent.ground, 0.88));
     // Ground band for this strip.
     ctx.fillStyle = fog && n > 30 ? 'rgba(210,220,230,0.75)' : grass;
@@ -243,19 +296,21 @@ export function drawRoad(ctx, race, width, height, view) {
     const sharpHere = Math.abs(seg.curve) >= 4;
     if (sharpHere && !(fog && n > 30)) {
       const side = seg.curve > 0 ? -1 : 1;
-      ctx.fillStyle = shade(track.descent.rock, 0.8);
+      ctx.fillStyle = shade(rockG, 0.8);
       quad(ctx,
         p1.x + side * p1.w, p1.y, p1.x + side * p1.w * 1.5, p1.y,
         p2.x + side * p2.w * 1.5, p2.y, p2.x + side * p2.w, p2.y);
-      ctx.fillStyle = shade(track.descent.ground, 0.42);
+      ctx.fillStyle = shade(groundG, 0.42);
       quad(ctx,
         p1.x + side * p1.w * 1.5, p1.y, p1.x + side * p1.w * 3.4, p1.y,
         p2.x + side * p2.w * 3.4, p2.y, p2.x + side * p2.w * 1.5, p2.y);
     }
-    // Road trapezoid.
+    // Road trapezoid. The daylight pair sits close together in the
+    // warm-grey register the reference's road samples at (#90887c /
+    // #8d806e): two greys a breath apart, so the surface reads smooth.
     const roadAlt = ((baseIndex + n) % 2 === 0);
     ctx.fillStyle = day
-      ? (roadAlt ? '#b3ab9c' : '#a39a89')
+      ? (roadAlt ? '#a79c8a' : '#9e927d')
       : (roadAlt ? '#4a4642' : '#45413d');
     ctx.beginPath();
     ctx.moveTo(p1.x - p1.w, p1.y);
@@ -271,7 +326,11 @@ export function drawRoad(ctx, race, width, height, view) {
     if (!(fog && n > 30)) {
       const tone = hash01(Math.floor(segIdx / 3) * 17 + 5);
       if (tone > 0.66 || tone < 0.33) {
-        ctx.fillStyle = tone > 0.66 ? 'rgba(255,250,235,0.055)' : 'rgba(10,8,6,0.05)';
+        // Daylight runs the patches fainter still — resurfacing
+        // history the eye barely catches, under the smoothed grade.
+        const aL = day ? 0.038 : 0.055;
+        const aD = day ? 0.034 : 0.05;
+        ctx.fillStyle = tone > 0.66 ? `rgba(255,250,235,${aL})` : `rgba(10,8,6,${aD})`;
         ctx.beginPath();
         ctx.moveTo(p1.x - p1.w, p1.y);
         ctx.lineTo(p1.x + p1.w, p1.y);
@@ -279,6 +338,18 @@ export function drawRoad(ctx, race, width, height, view) {
         ctx.lineTo(p2.x - p2.w, p2.y);
         ctx.closePath();
         ctx.fill();
+      }
+    }
+    // Tyre polish (daylight only): two faint dark bands where the
+    // field's tyres run, following the road's own projection — the
+    // one dark arc the reference's smooth road carries. A whisper of
+    // alpha: polish in the tarmac, not a painted stripe.
+    if (day && !(fog && n > 30)) {
+      ctx.fillStyle = 'rgba(43,38,30,0.10)';
+      for (const sgn of [-1, 1]) {
+        quad(ctx,
+          p1.x + sgn * p1.w * 0.30, p1.y, p1.x + sgn * p1.w * 0.62, p1.y,
+          p2.x + sgn * p2.w * 0.62, p2.y, p2.x + sgn * p2.w * 0.30, p2.y);
       }
     }
     // Rumble strips on the edges: red/white on sharp corners AND on
@@ -290,7 +361,7 @@ export function drawRoad(ctx, race, width, height, view) {
     const rum = sharp || entry
       ? (roadAlt ? '#c93b2e' : '#f2ede2')
       : day
-        ? (roadAlt ? '#ece4cd' : '#d9cfb4')
+        ? (roadAlt ? '#e9dec3' : '#ddd1b3')
         : (roadAlt ? '#d8d2c4' : '#b9b2a2');
     ctx.fillStyle = rum;
     ctx.beginPath();
@@ -470,7 +541,7 @@ export function drawRoad(ctx, race, width, height, view) {
       const side = hash01(baseIndex + n + 9000) > 0.5 ? -1 : 1;
       const tx = p1.x + side * p1.w * (1.5 + hash01(baseIndex + n) * 0.8);
       const th = Math.max(3, p1.w * 0.35);
-      ctx.fillStyle = day ? '#477c36' : '#2e5d33';
+      ctx.fillStyle = day ? '#6f7f4c' : '#2e5d33';
       ctx.beginPath();
       ctx.moveTo(tx, p1.y - th);
       ctx.lineTo(tx - th * 0.5, p1.y);
@@ -492,9 +563,9 @@ export function drawRoad(ctx, race, width, height, view) {
       // tones — a cliff the road was cut through. The face must stay
       // mid-tone: at judge size a dark face reads as a black slab and
       // only the mouth may be black.
-      ctx.fillStyle = shade(track.descent.rock, 1.02);
+      ctx.fillStyle = shade(rockG, 1.02);
       ctx.fillRect(p2.x - halfW, top, halfW * 2, portalH * 0.45);
-      ctx.fillStyle = shade(track.descent.rock, 0.85);
+      ctx.fillStyle = shade(rockG, 0.85);
       ctx.fillRect(p2.x - halfW, top + portalH * 0.45, halfW * 2, portalH * 0.55);
       // The mouth: an arch well inside the face, so rock frames it,
       // with a pale rim where the cut catches the light.
@@ -508,7 +579,7 @@ export function drawRoad(ctx, race, width, height, view) {
       ctx.lineTo(p2.x + oh, p2.y);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = shade(track.descent.rock, 1.3);
+      ctx.strokeStyle = shade(rockG, 1.3);
       ctx.lineWidth = Math.max(2, fw * 0.012);
       ctx.beginPath();
       ctx.moveTo(p2.x - oh, p2.y);
@@ -546,9 +617,9 @@ export function drawRoad(ctx, race, width, height, view) {
       const hh = hw * 0.8;
       if (hx > -100 && hx < width + 100 && p1.y > 0 && p1.y < height + 40) {
         // Stone body in the descent's own rock, two flat bands.
-        ctx.fillStyle = shade(track.descent.rock, 1.02);
+        ctx.fillStyle = shade(rockG, 1.02);
         ctx.fillRect(hx - hw / 2, p1.y - hh * 0.66, hw, hh * 0.33);
-        ctx.fillStyle = shade(track.descent.rock, 0.85);
+        ctx.fillStyle = shade(rockG, 0.85);
         ctx.fillRect(hx - hw / 2, p1.y - hh * 0.33, hw, hh * 0.33);
         // Pitched roof.
         ctx.fillStyle = '#3a2e22';
@@ -672,12 +743,13 @@ export function drawRoad(ctx, race, width, height, view) {
   // stands cropped at the right. Drawn last in the road pass: in front
   // of the far strips, behind every sprite and plate.
   if (day) {
-    const rock = track.descent.rock;
+    const rock = rockG;
     // Left shoulder: a grass crest line over a rock face, running from
-    // just under the horizon down past the bottom-left corner.
+    // just under the horizon down past the bottom-left corner. The
+    // crest shades from the graded ground — sage, not vivid green.
     const shX = width * 0.225;
     const shY = horizonY + height * 0.028;
-    ctx.fillStyle = shade(track.descent.ground, 1.5);
+    ctx.fillStyle = shade(groundG, 1.18);
     ctx.beginPath();
     ctx.moveTo(0, shY);
     ctx.lineTo(shX, height + 4);
@@ -698,7 +770,7 @@ export function drawRoad(ctx, race, width, height, view) {
     // the cover view asks for the pair — the start frame keeps the
     // single-shoulder dressing it has always had.
     if (view.cover) {
-      ctx.fillStyle = shade(track.descent.ground, 1.5);
+      ctx.fillStyle = shade(groundG, 1.18);
       ctx.beginPath();
       ctx.moveTo(width, shY);
       ctx.lineTo(width - shX, height + 4);
@@ -721,7 +793,7 @@ export function drawRoad(ctx, race, width, height, view) {
       const ph = 58 * (1 - t * 0.35);
       ctx.fillStyle = '#5a4632';
       ctx.fillRect(px - 2, py - ph * 0.18, 4, ph * 0.18);
-      ctx.fillStyle = '#3d6c30';
+      ctx.fillStyle = '#5f7346';
       ctx.beginPath();
       ctx.moveTo(px, py - ph);
       ctx.lineTo(px - ph * 0.34, py - ph * 0.3);
@@ -757,8 +829,8 @@ export function drawRoad(ctx, race, width, height, view) {
         ctx.fill();
       }
     };
-    pine(width * 0.878, height + 4, height * 0.56, 120, '#3d6c30');
-    pine(width * 0.968, height + 4, height * 0.44, 185, '#477c36');
+    pine(width * 0.878, height + 4, height * 0.56, 120, '#5f7346');
+    pine(width * 0.968, height + 4, height * 0.44, 185, '#6f7f4c');
   }
   proj.reverse();
   return { cameraZ, cameraX, cameraY, horizonY, proj, baseIndex };
@@ -786,28 +858,24 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-// A gravity rig in rear THREE-QUARTER: a small parametric polygon
-// model, not a shaded elevation. The camera sits behind the rig and
-// to its right, slightly above, so the sprite is built from planes
-// that genuinely recede: every front point is its rear counterpart
-// plus the vanishing offset P (up and to the left, toward where the
-// road itself converges). The rear face carries the light bar and the
-// roundel; the right flank runs forward from the rear's right edge to
-// its own front edge (lit — the sun stands on that side of the
-// mountain); a thin far sliver turns away on the left (shaded); the
-// deck is a lit top plane; the canopy sits offset toward the far
-// side; the wheels are ellipses — the near wheel full-size and low,
-// the far wheel smaller and raised on its own ground line; the wing
-// stands in perspective, its near endplate taller than the far one.
-// Per-livery colours throughout, one model for hero, rivals and
-// garage. Speed cues come from real state: dust at the wheels when
-// the rig runs wide or drifts, smoke off the rear corners when the
-// discs cook (opts.smoke, or heat alone past 560), and the brake
-// discs glowing inside the wheels — small, seated at the wheel
-// centres, never balloons on the body.
+// A gravity rig as a LOW, WIDE, REAR-DOMINANT shape (v11 rebuild,
+// measured against the reference hero): a flat rear face takes most
+// of the height, a broad light deck lid rides on top over a darker
+// upper band, a low wide wing crosses the middle on two dark mounts,
+// two plain red rectangular tail lights sit wide in the face, black
+// tyre masses stand at the lower corners, and a near-black valance
+// closes the bottom. Minimal seams — the read is tonal blocks, not
+// panel lines. COASTDOWN's own marks stay: the livery colours, the
+// number roundel on the valance, and the brake discs glowing inside
+// the tyres when the heat is on. A whisper of turn remains — a lit
+// sliver down the right side, a shaded one down the left — so the
+// rig still sits in the world's light, but the face rules. Speed
+// cues come from real state: dust at the tyres when the rig runs
+// wide or drifts, smoke off the rear corners when the discs cook
+// (opts.smoke, or heat alone past 560), and the discs' glow.
 export function drawRig(ctx, x, y, scale, rig, opts) {
   const w = 190 * scale;
-  const h = 105 * scale;
+  const h = 112 * scale;
   const heat = opts.heat || 0;
   const braking = !!opts.braking;
   const main = rig.color || '#c94f3d';
@@ -817,23 +885,6 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
     ? `#${dark[1]}${dark[1]}${dark[2]}${dark[2]}${dark[3]}${dark[3]}` : dark;
   const glow = Math.min(1, Math.max(0, (heat - 300) / 500) + (braking ? 0.3 : 0));
   const puff = hash01(hashStr(String(opts.number || '1')));
-  // The vanishing offset: where a point at the rig's front lands,
-  // relative to its twin at the rear. Every receding plane below is
-  // built from it, so the whole sprite agrees on one perspective.
-  const PX = -0.16;
-  const PY = -0.13;
-  // The model's corners (fractions of w and h; y down). Rear face:
-  // A far-bottom, B near-bottom (the closest point of the rig —
-  // lowest and widest), C near-top, F far-top. D and E are C and F
-  // carried forward by P (the deck's front edge); G is B carried
-  // forward (the flank's front-bottom corner).
-  const A = [-0.52, 0.40];
-  const B = [0.50, 0.46];
-  const C = [0.40, -0.15];
-  const F = [-0.38, -0.23];
-  const D = [C[0] + PX, C[1] + PY];
-  const E = [F[0] + PX, F[1] + PY];
-  const G = [B[0] + PX * 0.92, B[1] + PY * 0.92];
   const face = (pts, fill) => {
     ctx.fillStyle = fill;
     ctx.beginPath();
@@ -848,186 +899,148 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   if (glow > 0.45) {
     ctx.fillStyle = `rgba(255,90,20,${0.22 * glow})`;
     ctx.beginPath();
-    ctx.ellipse(w * 0.02, h * 0.44, w * 0.44, h * 0.07, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, h * 0.47, w * 0.46, h * 0.07, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Ground shadow, thrown a touch toward the far side.
+  // Ground shadow under the whole footprint.
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath();
-  ctx.ellipse(0, h * 0.44, w * 0.56, h * 0.08, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, h * 0.48, w * 0.58, h * 0.08, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Smoke: flat puffs rising off the rear wheel tops while the discs
+  // Smoke: flat puffs rising off the rear corners while the discs
   // cook. Drawn before the body so the body overlaps their feet.
   if (opts.smoke || heat > 560) {
     const sa = 0.13 + 0.13 * Math.min(1, (heat - 420) / 380);
     ctx.fillStyle = `rgba(233,227,219,${sa})`;
     ctx.beginPath();
-    ctx.ellipse(-w * (0.5 + puff * 0.03), -h * 0.02, w * 0.045, h * 0.075, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * (0.49 + puff * 0.02), h * 0.02, w * 0.038, h * 0.065, 0, 0, Math.PI * 2);
+    ctx.ellipse(-w * (0.52 + puff * 0.03), -h * 0.02, w * 0.045, h * 0.075, 0, 0, Math.PI * 2);
+    ctx.ellipse(w * (0.52 + puff * 0.02), -h * 0.02, w * 0.038, h * 0.065, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = `rgba(233,227,219,${sa * 0.55})`;
     ctx.beginPath();
-    ctx.ellipse(-w * (0.54 + puff * 0.04), -h * 0.2, w * 0.06, h * 0.1, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * (0.53 + puff * 0.03), -h * 0.16, w * 0.05, h * 0.09, 0, 0, Math.PI * 2);
+    ctx.ellipse(-w * (0.56 + puff * 0.04), -h * 0.2, w * 0.06, h * 0.1, 0, 0, Math.PI * 2);
+    ctx.ellipse(w * (0.56 + puff * 0.03), -h * 0.16, w * 0.05, h * 0.09, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Dust kicked up at the wheels (off-road or drifting, from state).
+  // Dust kicked up at the tyres (off-road or drifting, from state).
   if (opts.dust) {
     ctx.fillStyle = 'rgba(216,201,170,0.5)';
     ctx.beginPath();
-    ctx.ellipse(-w * 0.5, h * 0.44, w * (0.09 + puff * 0.04), h * 0.05, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * 0.48, h * 0.48, w * (0.08 + puff * 0.03), h * 0.045, 0, 0, Math.PI * 2);
+    ctx.ellipse(-w * 0.52, h * 0.48, w * (0.09 + puff * 0.04), h * 0.05, 0, 0, Math.PI * 2);
+    ctx.ellipse(w * 0.52, h * 0.48, w * (0.08 + puff * 0.03), h * 0.045, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = 'rgba(216,201,170,0.3)';
     ctx.beginPath();
-    ctx.ellipse(0, h * 0.47, w * 0.17, h * 0.04, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, h * 0.5, w * 0.17, h * 0.04, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // The front wheel, a dark sliver tucked at the flank's front-bottom
-  // corner — drawn before the body, so the flank covers its top and
-  // only its foot stays visible.
+  // Tyre shoulders peeking behind the upper band's sides — the tops
+  // of the rear tyres, dark against the body.
   ctx.fillStyle = '#14120f';
   ctx.beginPath();
-  ctx.ellipse(w * 0.335, h * 0.315, w * 0.045, h * 0.1, 0, 0, Math.PI * 2);
+  ctx.ellipse(-w * 0.52, -h * 0.22, w * 0.05, h * 0.11, 0, 0, Math.PI * 2);
+  ctx.ellipse(w * 0.52, -h * 0.22, w * 0.05, h * 0.11, 0, 0, Math.PI * 2);
   ctx.fill();
-  // The far sliver: the rig's left side turning away from the light —
-  // a thin shaded wedge between the deck's front edge and the rear's
-  // far edge. Drawn first of the body faces; the rear face and the
-  // deck will overlap its inner strip.
-  face([A, F, E, [-0.60, 0.26]], shade(main, 0.5));
-  // The right flank: the side the camera stands on, running forward
-  // from the rear's right edge (C–B) to its own front edge (D–G).
-  // Lit — the sun stands on this side of the mountain.
-  face([C, D, G, B], shade(main, 1.14));
-  // A vent slit cut into the flank, slanting with the perspective —
-  // the rig breathes through the side the camera can see.
-  face([[0.375, -0.03], [0.26, -0.135], [0.275, -0.06], [0.385, 0.035]], 'rgba(0,0,0,0.35)');
-  // The flank's front seam: a shade line where the side turns away.
-  face([[0.225, -0.27], [0.245, -0.262], [0.36, 0.332], [0.34, 0.325]], shade(main, 0.55));
-  // The rear face: the plane the light bar and the roundel live on.
-  face([A, B, C, F], shade(main, 0.92));
-  // The rear's far strip falls into shade — the face turns away at
-  // its left edge, toward the sliver.
-  face([A, [-0.28, 0.415], [-0.20, -0.205], F], shade(main, 0.72));
-  // Rear panel seam: a dark line of the livery across the panel, just
-  // above the light bar, following the face's own tilt — the join a
-  // real rear is built from.
-  face([[-0.36, -0.075], [0.37, -0.032], [0.37, -0.007], [-0.36, -0.05]], shade(main, 0.68));
-  // The deck: the lit top plane, running from the rear's top edge
-  // (F–C) forward to the front edge (E–D) — the surface that catches
-  // the sky, and the plane the whole three-quarter read hangs on.
-  face([F, C, D, E], shade(main, 1.3));
-  // Its seam at the rear edge, where the deck folds into the face.
-  face([F, C, [C[0] + 0.004, C[1] + 0.024], [F[0] + 0.004, F[1] + 0.024]], shade(main, 0.72));
-  // Livery stripe: a parallelogram down the deck, following P, that
-  // folds over the rear edge and runs down the face to the light bar.
-  face([[-0.05, -0.222], [0.05, -0.207], [0.05 + PX, -0.207 + PY], [-0.05 + PX, -0.222 + PY]], 'rgba(255,255,255,0.85)');
-  face([[-0.05, -0.22], [0.05, -0.205], [0.055, -0.045], [-0.045, -0.06]], 'rgba(255,255,255,0.85)');
-  // Canopy: a dark hump offset toward the FAR side of the deck — the
-  // driver sits off-centre, as a three-quarter view reveals. A glass
-  // front face and a lighter top face, with a pale rim on the edge
-  // that catches the light.
-  face([[-0.36, -0.235], [0.0, -0.205], [-0.08, -0.315], [-0.42, -0.345]], dark);
-  face([[-0.42, -0.345], [-0.08, -0.315], [-0.15, -0.375], [-0.47, -0.40]], shade(darkN, 1.6));
-  face([[-0.40, -0.35], [-0.16, -0.325], [-0.20, -0.365], [-0.44, -0.385]], 'rgba(190,225,245,0.45)');
-  ctx.fillStyle = 'rgba(255,246,220,0.75)';
-  ctx.fillRect(-w * 0.425, -h * 0.395, w * 0.03, h * 0.1);
-  // Wing pylons off the deck's rear edge.
-  face([[-0.30, -0.225], [-0.22, -0.218], [-0.24, -0.44], [-0.32, -0.445]], dark);
-  face([[0.22, -0.20], [0.30, -0.195], [0.30, -0.415], [0.22, -0.42]], dark);
-  // The rear wing in perspective: its rear edge runs from the far
-  // end (high, W1) to the near end (lower, W2); the front edge is the
-  // rear edge carried forward by P. The near endplate stands taller
-  // than the far one — the wing is a solid you could walk around.
-  const W1 = [-0.55, -0.50];
-  const W2 = [0.53, -0.43];
-  const W3 = [W2[0] + PX * 0.85, W2[1] + PY * 0.85];
-  const W4 = [W1[0] + PX * 0.85, W1[1] + PY * 0.85];
-  // Far endplate (smaller), behind the plane.
-  face([W1, W4, [W4[0], W4[1] + 0.11], [W1[0], W1[1] + 0.11]], dark);
-  // The lit top plane.
-  face([W1, W2, W3, W4], shade(darkN, 1.85));
-  // The dark front face under the rear edge — the wing's thickness.
-  face([W1, W2, [W2[0], W2[1] + 0.055], [W1[0], W1[1] + 0.055]], dark);
-  // Near endplate (taller), capping the near end.
-  face([W2, W3, [W3[0], W3[1] + 0.14], [W2[0], W2[1] + 0.14]], dark);
-  // Diffuser: the dark lower mass of the rear face, with three
-  // vertical fins that lean with the perspective, and a near-black
-  // valance lip along its bottom edge — the darkest band on the rig.
-  face([[-0.52, 0.40], [0.50, 0.46], [0.485, 0.26], [-0.495, 0.205]], dark);
-  face([[-0.52, 0.40], [0.50, 0.46], [0.497, 0.39], [-0.517, 0.33]], shade(darkN, 0.45));
-  for (const fx of [-0.30, -0.05, 0.20]) {
-    const fy = 0.40 + (fx + 0.52) * (0.06 / 1.02);
-    face([[fx, fy], [fx + 0.028, fy + 0.002], [fx - 0.002, fy - 0.17], [fx - 0.03, fy - 0.17]], 'rgba(0,0,0,0.3)');
+  // Side slivers: the body's turn away from the face — the right one
+  // lit (the sun stands on that side of the mountain), the left one
+  // shaded. Thin: the face keeps the frame.
+  face([[0.44, -0.36], [0.545, -0.28], [0.56, 0.30], [0.50, 0.36]], shade(main, 1.12));
+  face([[-0.44, -0.36], [-0.545, -0.28], [-0.56, 0.30], [-0.50, 0.36]], shade(main, 0.6));
+  // The upper rear band: body tone, sloping a touch outward as it
+  // drops from the deck toward the wing.
+  face([[-0.435, -0.36], [0.435, -0.36], [0.475, -0.235], [-0.475, -0.235]], shade(main, 1.02));
+  // The deck lid: the broad light top plane, a trapezoid narrower
+  // than the body — the surface that catches the sky.
+  face([[-0.345, -0.50], [0.345, -0.50], [0.435, -0.36], [-0.435, -0.36]], shade(main, 1.42));
+  // Glass slivers at the lid's sides: near-black wedges between the
+  // lid's edge and the band's shoulder.
+  face([[0.345, -0.50], [0.375, -0.50], [0.465, -0.36], [0.435, -0.36]], darkN);
+  face([[-0.345, -0.50], [-0.375, -0.50], [-0.465, -0.36], [-0.435, -0.36]], darkN);
+  // The rear face: one flat plane of body tone from under the wing
+  // to the valance — no seams, no stripe; the lights and the
+  // roundel are the only marks on it.
+  face([[-0.475, -0.095], [0.475, -0.095], [0.50, 0.36], [-0.50, 0.36]], shade(main, 0.97));
+  ctx.strokeStyle = 'rgba(30,18,12,0.45)';
+  ctx.lineWidth = Math.max(1, w * 0.006);
+  ctx.beginPath();
+  ctx.moveTo(-0.475 * w, -0.095 * h);
+  ctx.lineTo(0.475 * w, -0.095 * h);
+  ctx.lineTo(0.50 * w, 0.36 * h);
+  ctx.lineTo(-0.50 * w, 0.36 * h);
+  ctx.closePath();
+  ctx.stroke();
+  // The wing: a low, wide bar crossing the middle — wider than the
+  // body — read by its hard dark edges: a dark line along its top, a
+  // thick dark front face under the light top plane, dark endplates,
+  // and two near-black mounts dropping to the face.
+  face([[-0.60, -0.25], [0.60, -0.25], [0.575, -0.20], [-0.575, -0.20]], shade(main, 1.38));
+  face([[-0.60, -0.25], [0.60, -0.25], [0.60, -0.232], [-0.60, -0.232]], shade(darkN, 0.55));
+  face([[-0.575, -0.20], [0.575, -0.20], [0.575, -0.145], [-0.575, -0.145]], shade(darkN, 0.75));
+  face([[-0.60, -0.25], [-0.575, -0.20], [-0.575, -0.145], [-0.60, -0.125]], shade(darkN, 0.55));
+  face([[0.60, -0.25], [0.575, -0.20], [0.575, -0.145], [0.60, -0.125]], shade(darkN, 0.55));
+  face([[-0.305, -0.145], [-0.235, -0.145], [-0.235, -0.03], [-0.305, -0.03]], shade(darkN, 0.55));
+  face([[0.235, -0.145], [0.305, -0.145], [0.305, -0.03], [0.235, -0.03]], shade(darkN, 0.55));
+  // The pale strip under the wing: light catching the face's top
+  // edge, a bright breath between the wing and the face.
+  face([[-0.475, -0.145], [0.475, -0.145], [0.475, -0.095], [-0.475, -0.095]], shade(main, 1.3));
+  // Tail lights: two plain red rectangles set wide in the face's
+  // upper-middle, in dark housings, with a pale line along the top
+  // of each lens. They flare while braking.
+  for (const sgn of [-1, 1]) {
+    if (braking) {
+      face([[sgn * 0.125, 0.005], [sgn * 0.405, 0.005], [sgn * 0.405, 0.195], [sgn * 0.125, 0.195]], 'rgba(255,64,32,0.3)');
+    }
+    face([[sgn * 0.14, 0.02], [sgn * 0.39, 0.02], [sgn * 0.39, 0.18], [sgn * 0.14, 0.18]], '#430d08');
+    face([[sgn * 0.155, 0.035], [sgn * 0.375, 0.035], [sgn * 0.375, 0.165], [sgn * 0.155, 0.165]], braking ? '#ff7a52' : '#ff4a3c');
+    face([[sgn * 0.155, 0.035], [sgn * 0.375, 0.035], [sgn * 0.375, 0.065], [sgn * 0.155, 0.065]], 'rgba(255,190,160,0.8)');
   }
-  // Wheels as ellipses in perspective, standing at the rear corners
-  // over the diffuser's ends: the near wheel full-size and low, its
-  // foot below the body's bottom edge and its shoulder out past the
-  // flank; the far wheel smaller and raised on the far ground line.
-  // Arch lips shadow their tops, so they sit IN the body, not on it.
+  // Tyres: black masses at the lower corners, standing proud of the
+  // body's sides and below its bottom edge — the rig sits ON them.
   ctx.fillStyle = '#1b1917';
   ctx.beginPath();
-  ctx.ellipse(-w * 0.50, h * 0.26, w * 0.075, h * 0.155, 0, 0, Math.PI * 2);
+  ctx.ellipse(-w * 0.50, h * 0.27, w * 0.088, h * 0.24, 0, 0, Math.PI * 2);
+  ctx.ellipse(w * 0.50, h * 0.27, w * 0.088, h * 0.24, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(w * 0.47, h * 0.29, w * 0.095, h * 0.18, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Brake discs: a steel face at each wheel centre, glowing with
-  // heat — the far disc smaller, like its wheel.
+  // Brake discs: a steel face at each tyre's centre, glowing with
+  // heat — COASTDOWN's own tell, small inside the black mass.
   ctx.fillStyle = '#3a3733';
   ctx.beginPath();
-  ctx.arc(-w * 0.50, h * 0.26, w * 0.032, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(w * 0.47, h * 0.29, w * 0.042, 0, Math.PI * 2);
+  ctx.arc(-w * 0.50, h * 0.27, w * 0.030, 0, Math.PI * 2);
+  ctx.arc(w * 0.50, h * 0.27, w * 0.030, 0, Math.PI * 2);
   ctx.fill();
   if (glow > 0.05) {
     ctx.fillStyle = `rgba(255,${Math.round(150 - glow * 70)},20,${0.3 + 0.7 * glow})`;
     ctx.beginPath();
-    ctx.arc(-w * 0.50, h * 0.26, w * 0.032 * (1 + glow * 0.3), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(w * 0.47, h * 0.29, w * 0.042 * (1 + glow * 0.3), 0, Math.PI * 2);
+    ctx.arc(-w * 0.50, h * 0.27, w * 0.030 * (1 + glow * 0.3), 0, Math.PI * 2);
+    ctx.arc(w * 0.50, h * 0.27, w * 0.030 * (1 + glow * 0.3), 0, Math.PI * 2);
     ctx.fill();
   }
-  // A pale sidewall line on the near wheel's outer face.
+  // A pale sidewall line on each tyre's outer face.
   ctx.strokeStyle = 'rgba(240,235,220,0.16)';
   ctx.lineWidth = Math.max(1, w * 0.008);
   ctx.beginPath();
-  ctx.ellipse(w * 0.47, h * 0.29, w * 0.08, h * 0.155, 0, 0, Math.PI * 2);
+  ctx.ellipse(-w * 0.50, h * 0.27, w * 0.074, h * 0.205, 0, 0, Math.PI * 2);
+  ctx.ellipse(w * 0.50, h * 0.27, w * 0.074, h * 0.205, 0, 0, Math.PI * 2);
   ctx.stroke();
-  // Arch lips: the body's shadow over each wheel's top.
-  face([[-0.575, 0.02], [-0.42, 0.05], [-0.42, 0.115], [-0.575, 0.085]], 'rgba(0,0,0,0.28)');
-  face([[0.36, 0.06], [0.565, 0.10], [0.565, 0.175], [0.36, 0.135]], 'rgba(0,0,0,0.28)');
-  // Tail-light BAR: one continuous lens across the rear face,
-  // following the face's tilt — its far end rides higher than its
-  // near end, like everything else on the turned rear. It flares
-  // while braking.
-  if (braking) {
-    face([[-0.45, -0.075], [0.39, -0.03], [0.39, 0.115], [-0.45, 0.065]], 'rgba(255,64,32,0.3)');
-  }
-  face([[-0.43, -0.05], [0.37, -0.008], [0.37, 0.09], [-0.43, 0.048]], '#430d08');
-  face([[-0.415, -0.028], [0.355, 0.012], [0.355, 0.068], [-0.415, 0.028]], braking ? '#ff7a52' : '#ff4a3c');
-  face([[-0.415, -0.028], [0.355, 0.012], [0.355, 0.03], [-0.415, -0.01]], 'rgba(255,190,160,0.8)');
-  face([[-0.035, -0.016], [0.005, -0.013], [0.005, 0.045], [-0.035, 0.042]], '#430d08');
-  // Number roundel on the diffuser: dark ring, cream face — drawn as
-  // a slight ellipse, squashed the way a decal sits on a turned rear.
+  // The valance: the near-black band closing the bottom, over the
+  // tyres' inner edges — the darkest band on the rig.
+  face([[-0.50, 0.34], [0.50, 0.34], [0.50, 0.50], [-0.50, 0.50]], shade(darkN, 0.5));
+  // Number roundel on the valance: dark ring, cream face.
   ctx.fillStyle = '#1c1a18';
   ctx.beginPath();
-  ctx.ellipse(-w * 0.10, h * 0.315, h * 0.115, h * 0.125, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, h * 0.42, h * 0.085, h * 0.09, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#f5efdd';
   ctx.beginPath();
-  ctx.ellipse(-w * 0.10, h * 0.315, h * 0.096, h * 0.105, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, h * 0.42, h * 0.068, h * 0.073, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#1c1a18';
-  ctx.font = `bold ${Math.max(8, h * 0.17)}px Arial, sans-serif`;
+  ctx.font = `bold ${Math.max(8, h * 0.125)}px Arial, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(opts.number || '1', -w * 0.10, h * 0.32);
+  ctx.fillText(opts.number || '1', 0, h * 0.425);
   ctx.restore();
 }
-
 // Rivals ahead, drawn far-to-near so nearer rigs overlap farther ones.
 // Each rival is placed on the same projection table the road drew, so it
 // sits on the road surface at exactly the right curve and height.
@@ -1065,6 +1078,19 @@ export function drawRivals(ctx, race, width, height, cam) {
   const anchored = items.filter((it) => it.anchored).sort((a, b) => a.dz - b.dz);
   const colRank = { left: 0, right: 0 };
   anchored.forEach((it) => {
+    // The cover's centre slot: the director frames the race leader —
+    // the rival the cover's card names — ahead on the road's axis,
+    // smaller with distance, the chase the whole frame is about. The
+    // other anchored rivals keep the flanking columns. Cover views
+    // only; live play and the other staged frames place the field
+    // exactly as before.
+    if (view && view.cover && race.positions[0] && race.positions[0].rig === it.r) {
+      it.s = 0.8;
+      it.screenX = width / 2 + it.r.x * width * 0.04;
+      it.screenY = Math.max(height * 0.40, pTop - 62);
+      it.centre = true;
+      return;
+    }
     const side = it.r.x < 0 ? 'left' : 'right';
     const rank = colRank[side]++;
     const s = Math.max(0.55, 1.12 * Math.pow(0.82, rank));
@@ -1084,8 +1110,11 @@ export function drawRivals(ctx, race, width, height, cam) {
       smoke: r.heat > 520,
       dust: (r.offRoad || r.drifting) && r.speed > 15,
     });
-    // Name label just above the wing (the three-quarter sprite's top
-    // — the wing's far front corner — is at −0.61h).
+    // Name label just above the wing (the sprite's top — the deck
+    // lid — is at −0.50h). The cover's centre-slotted leader carries
+    // no label: the rival card in the corner names him, the way the
+    // reference's ahead cars go unlabelled.
+    if (it.centre) continue;
     const label = r.name || (r.def && r.def.name) || 'RIVAL';
     ctx.font = `bold ${Math.max(10, Math.round(15 * s))}px Arial, sans-serif`;
     const tw = ctx.measureText(label).width;
