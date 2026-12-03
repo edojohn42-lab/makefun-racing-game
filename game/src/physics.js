@@ -101,16 +101,23 @@ export function stepRig(state, stats, env, input, dt) {
   }
 
   // Off-road: rumble slowdown. Barrier: scrape, sparks, speed loss.
+  // v22 boundary enforcement (user request: cars stay on the
+  // circuit): the barrier now sits at |x| = 1.15 — just past
+  // the tarmac edge (1.0) plus a narrow shoulder — instead of
+  // 1.65, and the hard clamp matches it. A rig can kiss the
+  // shoulder and scrape the barrier, but it can no longer run
+  // visibly off the road or past the barriers. Player and
+  // rivals share this step, so the whole field is held.
   s.offRoad = Math.abs(s.x) > 1;
   if (s.offRoad) {
     accel -= 5.5 * (0.7 + (Math.abs(s.x) - 1));
-    if (Math.abs(s.x) > 1.65) {
-      s.x = Math.sign(s.x) * 1.65;
+    if (Math.abs(s.x) > 1.15) {
+      s.x = Math.sign(s.x) * 1.15;
       s.speed *= 1 - 0.55 * dt;
       s.barrierTouches++;
     }
   }
-  s.x = Math.max(-1.65, Math.min(1.65, s.x));
+  s.x = Math.max(-1.15, Math.min(1.15, s.x));
 
   s.speed = Math.max(0, s.speed + accel * dt);
   s.speed = Math.min(s.speed, MAX_SPEED_MS);

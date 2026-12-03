@@ -487,7 +487,7 @@ export function drawResults(ctx, race, game, width, height) {
     resText(ctx, `${e.pos}`, rx + 10, ry + 15, 16, RES_CREAM, 'left', true);
     resText(ctx, name, rx + 44, ry + 15, 16, RES_CREAM, 'left', true);
     resText(ctx, e.rig === p ? 'YOUR RIG' : e.rig.def.trait, rx + 250, ry + 15, 12, RES_PALE, 'left', true);
-    resText(ctx, i === 0 ? '—' : `+${e.gap.toFixed(1)} S`, width - 38, ry + 15, 15, RES_CREAM, 'right', true);
+    resText(ctx, i === 0 ? '—' : `+${e.gap.toFixed(2)} S`, width - 38, ry + 15, 15, RES_CREAM, 'right', true);
   });
   const table = new Map();
   game.results.forEach((r) => {

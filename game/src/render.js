@@ -335,7 +335,18 @@ export function drawRoad(ctx, race, width, height, view) {
     // breath AWAY from the viewer, over the base coat's bleed
     // at the boundary, so the edge lands on its own tone (v18).
     const p2s = { x: p2.x, y: p2.y - Math.min(2, Math.max(1, (p1.y - p2.y) * 0.3)), w: p2.w, scale: p2.scale };
+    // Seam-true far edge (v23): the next strip's own near edge.
+    const pNext = project({ x: x + dx, y: y2, z: segZ2 }, cameraZ, cameraX, cameraY, width, height, horizonY);
     proj[DRAW_DISTANCE - 1 - n] = { x: p1.x, y: p1.y, w: p1.w, scale: p1.scale };
+    // Camera-plane guard (v23): the 2-4 strips at/behind the
+    // camera project to absurd coordinates (w in the tens of
+    // thousands, x in the hundreds of thousands). The canvas
+    // rasterizer mangles polygons that large and splashes
+    // stray wedges across the whole frame — the sawtooth
+    // banding that haunted every ground strip. Those strips
+    // are below/behind the viewer anyway: skip their drawing,
+    // keep the curve accumulation so later strips are exact.
+    if (p1.w > width * 8) { x += dx; dx += seg.curve * 0.9; continue; }
     // Per-strip shorthands: capped width + the two occlusion
     // tests (fog wall, tunnel portal) the furniture blocks share.
     const fw = Math.min(p1.w, 520);
@@ -345,7 +356,7 @@ export function drawRoad(ctx, race, width, height, view) {
     // Daylight ground: ONE tone — alternating bands bleed
     // through the surface traps' seams as striping (v18).
     const grass = day
-      ? shade(groundG, 1.15)
+      ? (coast ? '#c4bba9' : shade(groundG, 1.15))
       : (grassAlt ? track.descent.ground : shade(track.descent.ground, 0.88));
     // Ground band.
     ctx.fillStyle = fog && n > 30 ? 'rgba(200,180,240,0.75)' : grass;
@@ -356,16 +367,16 @@ export function drawRoad(ctx, race, width, height, view) {
     if (coast && noFog) {
       ctx.fillStyle = '#c4bba9';
       ctx.fillRect(0, p2.y, p1.x, Math.max(1, p1.y - p2.y + 1));
-      ctx.fillStyle = n > 40 ? '#57b4de' : '#2b90c2';
+      ctx.fillStyle = '#35a0cd';
       ctx.fillRect(p1.x, p2.y, width - p1.x, Math.max(1, p1.y - p2.y + 1));
     }
     // Causeway verges over the ground band: pavement
     // on the city side, open sea (two tones, hash sparkle) right.
     if (coast && noFog) {
       ctx.fillStyle = '#c4bba9';
-      trap(ctx, p1, p2s, -3.6, -0.98);
-      ctx.fillStyle = n > 40 ? '#57b4de' : '#2b90c2';
-      trap(ctx, p1, p2s, 0.98, 3.8);
+      trap(ctx, p1, pNext, -3.6, -0.98);
+      ctx.fillStyle = '#35a0cd';
+      trap(ctx, p1, pNext, 0.98, 3.8);
       if (segIdx % 3 === 0 && n <= 64) {
         ctx.fillStyle = 'rgba(255,255,255,0.55)';
         for (let k = 0; k < 2; k++) {
@@ -380,9 +391,9 @@ export function drawRoad(ctx, race, width, height, view) {
     if (sharpHere && noFog) {
       const side = seg.curve > 0 ? -1 : 1;
       ctx.fillStyle = shade(rockC, 0.8);
-      trap(ctx, p1, p2s, side, side * 1.5);
+      trap(ctx, p1, pNext, side, side * 1.5);
       ctx.fillStyle = shade(groundG, 0.42);
-      trap(ctx, p1, p2s, side * 1.5, side * 3.4);
+      trap(ctx, p1, pNext, side * 1.5, side * 3.4);
       // Retaining wall inside: coursed stone holding the road.
       ctx.fillStyle = shade(rockC, 0.95);
       quad(ctx,
@@ -391,51 +402,83 @@ export function drawRoad(ctx, race, width, height, view) {
     }
     // Road surface: ONE tone per view — no per-segment
     // (it sawed at the edges). Features: line, marks, camber, falloff.
-    ctx.fillStyle = day ? (coast ? '#75808d' : '#9585a9') : '#484440';
-    trap(ctx, p1, p2s, -1, 1);
+    ctx.fillStyle = day ? (coast ? '#7d8896' : '#9585a9') : '#484440';
+    trap(ctx, p1, pNext, -1, 1);
+    // Asphalt grain (v22): per-strip tone jitter from the
+    // segment hash (same every lap — texture, not noise),
+    // so the surface stops reading as one flat fill.
+    const toneJ = hash01(segIdx * 3 + 7) - 0.5;
+    if (!day && Math.abs(toneJ) > 0.08) {
+      ctx.fillStyle = toneJ > 0
+        ? `rgba(255,252,244,${(toneJ * 0.05).toFixed(3)})`
+        : `rgba(10,8,18,${(-toneJ * 0.06).toFixed(3)})`;
+      trap(ctx, p1, pNext, -1, 1);
+    }
+    // Braking-zone darkening (v22): the strips running
+    // into a corner carry the field's rubber — a broad
+    // dark wash on corner entries, darkest at the corner.
+    if (!day && furn.toCorner[segIdx] >= 1 && furn.toCorner[segIdx] <= 4) {
+      ctx.fillStyle = `rgba(12,8,16,${(0.16 - furn.toCorner[segIdx] * 0.03).toFixed(3)})`;
+      trap(ctx, p1, pNext, -1, 1);
+    }
+    // Aggregate speckle (v22): near strips only, hash-placed
+    // stone flecks riding the surface's perspective.
+    if (n <= 30 && p1.w > 6) {
+      for (let k = 0; k < 3; k++) {
+        const hx = (hash01(segIdx * 37 + k * 11) - 0.5) * 1.8;
+        const hy = hash01(segIdx * 53 + k * 17);
+        const sx2 = p1.x + hx * p1.w + (p2.x - p1.x) * hy;
+        const sy2 = p1.y + (p2.y - p1.y) * hy;
+        const ss = Math.max(1, Math.min(4, p1.w * 0.008));
+        ctx.fillStyle = hash01(segIdx * 71 + k) > 0.5 ? 'rgba(255,250,238,0.20)' : 'rgba(8,6,12,0.22)';
+        ctx.fillRect(sx2, sy2, ss, Math.max(1, ss * 0.5));
+      }
+    }
     // Rumble proximity for this strip (sharp corner or its entry).
     const sharp = Math.abs(seg.curve) >= 4;
     const entry = furn.toCorner[segIdx] >= 1 && furn.toCorner[segIdx] <= 4;
-    // The plain edge goes down NOW, in road tone, widened
-    // to ±1.05 so strip-shear wedges land on road tone, not verge.
-    if (!sharp && !entry) trap(ctx, p1, p2s, -1.05, 1.05);
+    // The plain edge goes down NOW, in road tone. It was
+    // widened to ±1.05 against strip-shear wedges; the seam-true
+    // pNext tiling closed those seams, and the overshoot only
+    // splayed road tone onto the verge on near strips (v23).
+    if (!sharp && !entry) trap(ctx, p1, pNext, -1, 1);
     if (noFog) {
       // Camber: inside third shades, outside catches light.
       if (Math.abs(seg.curve) >= 2) {
         const inS = seg.curve > 0 ? -1 : 1;
-        ctx.fillStyle = 'rgba(24,10,44,0.10)';
-        trap(ctx, p1, p2, Math.min(inS, inS * 0.3), Math.max(inS, inS * 0.3));
+        ctx.fillStyle = day ? 'rgba(24,10,44,0.035)' : 'rgba(24,10,44,0.10)';
+        trap(ctx, p1, pNext, Math.min(inS, inS * 0.3), Math.max(inS, inS * 0.3));
         ctx.fillStyle = 'rgba(255,240,210,0.05)';
-        trap(ctx, p1, p2, Math.min(-inS, -inS * 0.3), Math.max(-inS, -inS * 0.3));
+        trap(ctx, p1, pNext, Math.min(-inS, -inS * 0.3), Math.max(-inS, -inS * 0.3));
       }
       // Sun falloff (day): right lighter, left in violet shade.
       if (day) {
-        ctx.fillStyle = 'rgba(255,214,150,0.05)';
-        trap(ctx, p1, p2, 0.35, 1.05);
-        ctx.fillStyle = 'rgba(26,10,52,0.07)';
-        trap(ctx, p1, p2, -1.05, -0.45);
+        ctx.fillStyle = 'rgba(255,214,150,0.04)';
+        trap(ctx, p1, pNext, 0.35, 1);
+        ctx.fillStyle = 'rgba(26,10,52,0.04)';
+        trap(ctx, p1, pNext, -1, -0.45);
       }
       // Racing line: twin tyre tracks on the smoothed offset.
       const lo1 = furn.lineOff[segIdx];
       const lo2 = furn.lineOff[(segIdx + 1) % segs.length];
-      const la = (day ? 0.13 : 0.2) + Math.abs(lo1) * 0.12;
+      const la = (day ? 0.05 : 0.2) + Math.abs(lo1) * (day ? 0.04 : 0.12);
       ctx.fillStyle = day ? `rgba(30,10,50,${la})` : `rgba(8,6,10,${la})`;
       for (const sgn of [-1, 1]) {
         quad(ctx,
           p1.x + (lo1 + sgn * 0.15) * p1.w, p1.y, p1.x + (lo1 + sgn * 0.33) * p1.w, p1.y,
-          p2.x + (lo2 + sgn * 0.33) * p2.w, p2.y, p2.x + (lo2 + sgn * 0.15) * p2.w, p2.y);
+          pNext.x + (lo2 + sgn * 0.33) * pNext.w, pNext.y, pNext.x + (lo2 + sgn * 0.15) * pNext.w, pNext.y);
       }
       // Line polish: a narrow sheen riding the sun side of
       // the rubber — the groove the field has buffed bright.
       ctx.fillStyle = `rgba(255,240,220,${day ? 0.05 : 0.03})`;
       quad(ctx,
         p1.x + (lo1 + 0.02) * p1.w, p1.y, p1.x + (lo1 + 0.13) * p1.w, p1.y,
-        p2.x + (lo2 + 0.13) * p2.w, p2.y, p2.x + (lo2 + 0.02) * p2.w, p2.y);
+        pNext.x + (lo2 + 0.13) * pNext.w, pNext.y, pNext.x + (lo2 + 0.02) * pNext.w, pNext.y);
       // Centre wear (day + causeway): the lane the whole
       // field polishes pale between the two tyre tracks.
       if (day || coast) {
         ctx.fillStyle = 'rgba(255,250,235,0.05)';
-        trap(ctx, p1, p2, -0.3, 0.3);
+        trap(ctx, p1, pNext, -0.3, 0.3);
       }
       // Brake marks (race.marks): each end projects
       // at its true z — strip 0 starts behind the camera plane, so
@@ -449,14 +492,14 @@ export function drawRoad(ctx, race, width, height, view) {
           const f0 = Math.max(m.f0, (playerZ + 2 - rd) / SEGMENT_LENGTH);
           if (f0 >= m.f1) continue;
           const fade = Math.max(0.25, 1 - Math.max(0, playerZ - tail) / 260);
-          ctx.fillStyle = `rgba(16,10,18,${((coast ? 0.3 : 0.5) * m.s * fade).toFixed(3)})`;
+          ctx.fillStyle = `rgba(16,10,18,${((coast ? 0.52 : 0.5) * m.s * fade).toFixed(3)})`;
           const pa = project({ x: x + dx * 2 * f0, y: seg.y + seg.slope * f0, z: rd + f0 * SEGMENT_LENGTH }, cameraZ, cameraX, cameraY, width, height, horizonY);
           const pb = project({ x: x + dx * 2 * m.f1, y: seg.y + seg.slope * m.f1, z: rd + m.f1 * SEGMENT_LENGTH }, cameraZ, cameraX, cameraY, width, height, horizonY);
           for (const sgn of [-1, 1]) {
             const off = m.x * 0.9 + sgn * 0.24;
             quad(ctx,
-              pa.x + (off - 0.07) * pa.w, pa.y, pa.x + (off + 0.07) * pa.w, pa.y,
-              pb.x + (off + 0.07) * pb.w, pb.y, pb.x + (off - 0.07) * pb.w, pb.y);
+              pa.x + (off - 0.09) * pa.w, pa.y, pa.x + (off + 0.09) * pa.w, pa.y,
+              pb.x + (off + 0.09) * pb.w, pb.y, pb.x + (off - 0.09) * pb.w, pb.y);
           }
         }
       }
@@ -465,27 +508,35 @@ export function drawRoad(ctx, race, width, height, view) {
     // over the features. Straights' edges went down with the road.
     if (sharp || entry) {
       ctx.fillStyle = segIdx % 2 === 0 ? '#c93b2e' : '#f2ede2';
-      trap(ctx, p1, p2, -1, -0.94);
-      trap(ctx, p1, p2, 0.94, 1);
+      trap(ctx, p1, pNext, -1, -0.94);
+      trap(ctx, p1, pNext, 0.94, 1);
     }
     // Edge glow (day): a thin luminous seam where road
     // meets verge — painted light, stepped like all road paint.
     // The causeway wears guard rails instead.
     if (day && !coast && !sharp && !entry) {
       ctx.fillStyle = 'rgba(255,150,205,0.28)';
-      trap(ctx, p1, p2, -1.0, -0.975);
-      trap(ctx, p1, p2, 0.975, 1.0);
+      trap(ctx, p1, pNext, -1.0, -0.975);
+      trap(ctx, p1, pNext, 0.975, 1.0);
     }
     // Guard rails (coast): pale steel band on posts, both edges.
+    // Screen-slim (v23): inner edge ~3 px outside the road edge,
+    // band at most ~15 px wide — a world-fixed offset turned into
+    // a fat pale wedge on near strips and striped the whole verge.
     if (coast && noFog) {
+      const railIn = 1 + 3 / p1.w;
+      const railOut = railIn + Math.min(0.065, 15 / p1.w);
       ctx.fillStyle = '#dde5ea';
-      trap(ctx, p1, p2, -1.10, -1.035);
-      trap(ctx, p1, p2, 1.035, 1.10);
+      trap(ctx, p1, pNext, -railOut, -railIn);
+      trap(ctx, p1, pNext, railIn, railOut);
       if (segIdx % 2 === 0) {
-        ctx.fillStyle = '#5a6672';
-        const postH = Math.min(9, Math.max(2, p1.w * 0.028));
+        const postH = Math.min(11, Math.max(2, p1.w * 0.034));
+        const postF = (railIn + railOut) / 2;
         for (const sgn of [-1, 1]) {
-          ctx.fillRect(p1.x + sgn * p1.w * 1.067 - 1, p1.y - postH, 2, postH);
+          ctx.fillStyle = '#e8e4da';
+          ctx.fillRect(p1.x + sgn * p1.w * postF - 1, p1.y - postH, 2, postH);
+          ctx.fillStyle = '#f06423';
+          ctx.fillRect(p1.x + sgn * p1.w * postF - 1, p1.y - postH, 2, Math.max(1, postH * 0.38));
         }
       }
     }
@@ -509,6 +560,23 @@ export function drawRoad(ctx, race, width, height, view) {
       ctx.closePath();
       ctx.fill();
       ctx.globalAlpha = 1;
+      // Lane dividers (v22, causeway): worn dashes at the
+      // third-points too, so the wide coast road reads as
+      // marked racing lanes, not an empty apron.
+      if (coast) {
+        ctx.fillStyle = day ? '#fdf6e0' : '#e8d44f';
+        ctx.globalAlpha = 0.52 + wear * 0.3;
+        for (const lo of [-0.5, 0.5]) {
+          ctx.beginPath();
+          ctx.moveTo(p1.x + (lo - 0.032) * p1.w, p1.y);
+          ctx.lineTo(p1.x + (lo + 0.032) * p1.w, p1.y);
+          ctx.lineTo(mx + lo * mw + dashW2, my);
+          ctx.lineTo(mx + lo * mw - dashW2, my);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
     }
     // Reflector studs along both edges every fourth segment.
     if (segIdx % 4 === 0 && noFog && n <= 60) {
@@ -529,7 +597,7 @@ export function drawRoad(ctx, race, width, height, view) {
     if (sharpHere && noFog) {
       const side = seg.curve > 0 ? -1 : 1;
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      trap(ctx, p1, p2, side, side * 1.045);
+      trap(ctx, p1, pNext, side, side * (1 + Math.min(0.045, 5 / p1.w)));
     }
     // Distance boards: 100/50 m before a corner start (toCorner
     // 4 / 2), gentle run-in only; the number is real section data.
@@ -541,7 +609,10 @@ export function drawRoad(ctx, race, width, height, view) {
       const bw = Math.max(10, Math.min(96, fw * 0.3, p1.w * 0.075));
       const bh = bw * 0.58;
       const postH = bh * 0.85;
-      if (bx > 0 && bx < width && p1.y > 0 && p1.y < height + 40) {
+      // v22: the whole board must be in frame — a board
+      // centred near the edge printed cropped at the
+      // frame's left edge in the v21 cover.
+      if (bx > bw / 2 + 6 && bx < width - bw / 2 - 6 && p1.y > 0 && p1.y < height + 40) {
         ctx.fillStyle = '#2e1c58';
         ctx.fillRect(bx - Math.max(1.5, bw * 0.035), p1.y - postH, Math.max(3, bw * 0.07), postH);
         signPlate(ctx, bx, p1.y - postH - bh, bw, bh,
@@ -641,25 +712,43 @@ export function drawRoad(ctx, race, width, height, view) {
         ctx.fillRect(cx0, p1.y - bh * 0.92, bw, Math.max(1.5, bh * 0.05));
       }
     }
-    // Seafront blocks (coast): flat commercial buildings on
-    // city verge — window grid, lit panes hashed per block.
+    // Seafront blocks (coast): a CLUSTER of city buildings
+    // on the city verge (v22) — varied heights, widths and
+    // palettes per tower, a shaded side face for depth, a
+    // parapet cap, and window grids with lit panes hashed
+    // per tower. One flat block read as a billboard; three
+    // overlapping towers read as a city.
     if (coast && segIdx % 16 === 10 && n <= 64 && clear) {
       const bh1 = hash01(segIdx * 3 + 11);
       const bx = p1.x - p1.w * (1.30 + bh1 * 0.22);
       const bw = Math.max(12, Math.min(190, fw * 0.5));
       const bh = Math.min(150, bw * (0.95 + bh1 * 0.65));
       if (bx > -160 && bx < width + 140 && p1.y > 0 && p1.y < height + 40) {
-        ctx.fillStyle = ['#e9e5db', '#dde8f2', '#f2e4cf'][Math.floor(bh1 * 7) % 3];
-        ctx.fillRect(bx - bw / 2, p1.y - bh, bw, bh);
-        ctx.fillStyle = 'rgba(40,60,90,0.35)';
-        ctx.fillRect(bx - bw / 2, p1.y - bh, bw, Math.max(2, bh * 0.05));
-        if (bw >= 30) {
-          const cols = Math.max(2, Math.round(bw / 16));
-          const rows = Math.max(2, Math.round(bh / 20));
-          for (let wi = 0; wi < cols; wi++) {
-            for (let wj = 0; wj < rows; wj++) {
-              ctx.fillStyle = hash01(segIdx * 31 + wi * 7 + wj * 13) > 0.72 ? '#ffd9a0' : 'rgba(70,110,150,0.75)';
-              ctx.fillRect(bx - bw / 2 + (wi + 0.5) * (bw / cols) - bw * 0.045, p1.y - bh + (wj + 0.55) * (bh / rows), bw * 0.09, bh * 0.11);
+        const palettes = ['#e9e5db', '#dde8f2', '#f2e4cf', '#cfd9e8', '#efe6da'];
+        for (let k = 2; k >= 0; k--) {
+          const kh = hash01(segIdx * 13 + k * 29 + 5);
+          const tw2 = bw * (k === 1 ? 0.52 : 0.34 + kh * 0.14);
+          const th2 = bh * (k === 1 ? 1.0 : 0.55 + kh * 0.5);
+          const tx2 = bx + (k - 1) * bw * 0.36 + (kh - 0.5) * bw * 0.08;
+          const base = palettes[Math.floor(hash01(segIdx * 7 + k * 19) * palettes.length) % palettes.length];
+          // Side face: a darker sliver on the sun-away side.
+          ctx.fillStyle = shade(base.startsWith('#') ? base : '#dde8f2', 0.78);
+          ctx.fillRect(tx2 + tw2 / 2, p1.y - th2 + th2 * 0.04, Math.max(2, tw2 * 0.14), th2 * 0.96);
+          // Front face + parapet.
+          ctx.fillStyle = base;
+          ctx.fillRect(tx2 - tw2 / 2, p1.y - th2, tw2, th2);
+          ctx.fillStyle = 'rgba(40,60,90,0.4)';
+          ctx.fillRect(tx2 - tw2 / 2, p1.y - th2, tw2, Math.max(2, th2 * 0.045));
+          ctx.fillStyle = 'rgba(255,255,255,0.35)';
+          ctx.fillRect(tx2 - tw2 / 2, p1.y - th2 + Math.max(2, th2 * 0.045), tw2, Math.max(1, th2 * 0.02));
+          if (tw2 >= 26) {
+            const cols = Math.max(2, Math.round(tw2 / 15));
+            const rows = Math.max(2, Math.round(th2 / 19));
+            for (let wi = 0; wi < cols; wi++) {
+              for (let wj = 0; wj < rows; wj++) {
+                ctx.fillStyle = hash01(segIdx * 31 + k * 101 + wi * 7 + wj * 13) > 0.86 ? '#ffd9a0' : 'rgba(52,102,168,0.88)';
+                ctx.fillRect(tx2 - tw2 / 2 + (wi + 0.5) * (tw2 / cols) - tw2 * 0.065, p1.y - th2 + (wj + 0.55) * (th2 / rows), tw2 * 0.13, th2 * 0.115);
+              }
             }
           }
         }
@@ -838,11 +927,33 @@ export function drawRoad(ctx, race, width, height, view) {
   // the water, one sailboat on the horizon.
   if (coast) {
     const baseY = horizonY + height * 0.014;
+    // Far layer (v22): paler, taller, hazier towers behind
+    // the near skyline — two depths of city across the water.
+    ctx.fillStyle = 'rgba(140,175,215,0.38)';
+    for (let bx = width * 0.50, i = 0; bx < width; i++) {
+      const bw2 = 26 + hash01(i * 23 + 9) * 44;
+      const bh2 = 22 + hash01(i * 37 + 4) * (i % 4 === 1 ? 88 : 48);
+      ctx.fillRect(bx, baseY - bh2, bw2, bh2);
+      if (i % 4 === 1) ctx.fillRect(bx + bw2 / 2 - 1, baseY - bh2 - 9, 2, 9); // antenna
+      bx += bw2 + 5 + hash01(i * 43 + 2) * 16;
+    }
     ctx.fillStyle = 'rgba(90,130,180,0.55)';
     for (let bx = width * 0.54, i = 0; bx < width; i++) {
       const bw2 = 20 + hash01(i * 17 + 3) * 30;
       const bh2 = 10 + hash01(i * 29 + 7) * (i % 5 === 2 ? 52 : 26);
       ctx.fillRect(bx, baseY - bh2, bw2, bh2);
+      // Window specks on the taller near towers.
+      if (bh2 > 34 && bw2 > 24) {
+        ctx.fillStyle = 'rgba(255,240,200,0.5)';
+        for (let wy = 0; wy < 3; wy++) {
+          for (let wx = 0; wx < 3; wx++) {
+            if (hash01(i * 91 + wy * 7 + wx * 13) > 0.55) {
+              ctx.fillRect(bx + 4 + wx * (bw2 - 8) / 3, baseY - bh2 + 5 + wy * (bh2 - 10) / 3, 2.5, 2.5);
+            }
+          }
+        }
+        ctx.fillStyle = 'rgba(90,130,180,0.55)';
+      }
       bx += bw2 + 3 + hash01(i * 41 + 1) * 12;
     }
     // Sailboat: dark hull, two white sails, a breath of bob.
@@ -1005,40 +1116,50 @@ function puffAt(ctx, x, y, rx, ry, style) {
   ctx.fill();
 }
 
-function roundRectPath(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.arcTo(x + w, y, x + w, y + r, r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-  ctx.lineTo(x + r, y + h);
-  ctx.arcTo(x, y + h, x, y + h - r, r);
-  ctx.lineTo(x, y + r);
-  ctx.arcTo(x, y, x + r, y, r);
-  ctx.closePath();
-}
-// A gravity rig as a low, wide SPORTS COUPE, re-proportioned
-// to the measured sheet (v21): height ~0.50 x width; wing at
-// ~18% of height spanning the body; window trapezoid ~52%
-// wide at 22-38%, cabin far back, deck short; clusters ~26%
-// wide, tops at ~48%; haunches at 55-75% over TUCKED tyre
-// shoulders; black diffuser band ~12% at the base. Details
-// stay ours: glass, housed 4-segment clusters, finned
-// diffuser, discs glowing with heat.
+// A gravity rig as an ANGULAR rear-view GT COUPE — v24,
+// THIRD PASS. Per Cio: "hapus saja mobil, buat baru" — the
+// v23 car (and every helper that only served it) is DELETED
+// and this renderer is written from nothing. The target is
+// Cio's own ChatGPT concept sheet: a wide, low, wedge-like
+// coupe built from STRAIGHT-EDGED shaded polygons — hard
+// shoulders, a flat-topped trapezoid roof, never a dome.
+//   - silhouette: straight shoulder lines, sides tapering
+//     inward in straight lines from shoulder to roof;
+//   - glass: black trapezoid glasshouse, flat top, far
+//     narrower than the shoulders, body-colour frame;
+//   - wing: DARK charcoal, THIN blade at roof height on two
+//     short dark pylons at the deck edges — it does not
+//     tower over the car and is never body-coloured;
+//   - lower rear: the bottom quarter of the face is a BLACK
+//     band (bumper/diffuser) with fins and twin exhausts;
+//   - tail lights: two LARGE segmented red clusters at
+//     shoulder height, not a thin strip;
+//   - wheels: REAR-view tyres — dark tread BLOCKS at the
+//     bottom corners (Cio, pass 4: "ban nya ga depan tapi
+//     kesamping" — a rear view must not show side-profile
+//     wheel circles/spokes). Near-black blocks, top tucked
+//     under straight fender brows, only the lower tread
+//     showing below the black band.
+// Variants (config `shape`) differ only by body colour,
+// width scale, and wing: bruiser widest/full wing, luge low
+// full wing, dart narrow full wing, tourer mid with a low
+// dark lip wing instead of the full blade.
 export function drawRig(ctx, x, y, scale, rig, opts) {
-  const w = 190 * scale;
-  const h = 100 * scale;
+  const SP = {
+    luge: { wf: 0.95, hf: 0.88, wing: 1.00, lip: false },
+    bruiser: { wf: 1.13, hf: 0.95, wing: 1.03, lip: false },
+    dart: { wf: 0.90, hf: 0.90, wing: 0.98, lip: false },
+    tourer: { wf: 1.03, hf: 0.97, wing: 0.80, lip: true },
+  }[rig.shape] || { wf: 1.00, hf: 1.00, wing: 1.00, lip: false };
+  const w = 190 * scale * SP.wf;
+  const h = 100 * scale * SP.hf;
   const heat = opts.heat || 0;
   const braking = !!opts.braking;
   const main = rig.color || '#c94f3d';
-  const dark = rig.dark || '#333';
-  // shade() needs 6-digit hex; '#333' expands to '#333333'.
-  const darkN = dark.length === 4
-    ? `#${dark[1]}${dark[1]}${dark[2]}${dark[2]}${dark[3]}${dark[3]}` : dark;
   const glow = Math.min(1, Math.max(0, (heat - 300) / 500) + (braking ? 0.3 : 0));
   const puff = hash01(hashStr(String(opts.number || '1')));
-  const face = (pts, fill) => {
+  // Polygon from unit points ([x in w, y in h] pairs).
+  const poly = (pts, fill) => {
     ctx.fillStyle = fill;
     ctx.beginPath();
     ctx.moveTo(pts[0][0] * w, pts[0][1] * h);
@@ -1046,329 +1167,265 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
     ctx.closePath();
     ctx.fill();
   };
+  const ell = (cx, cy, rx, ry, fill) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.ellipse(cx * w, cy * h, rx * w, ry * h, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  // Tyre-block geometry — every emission point below is
+  // derived from these: block centres ±0.44, tread half-
+  // width 0.072, block top +0.20 (hidden under the fender
+  // brow), ground/contact line at +0.535.
+  const WCX = 0.44, THW = 0.072, TTOP = 0.20, TBOT = 0.535;
   ctx.save();
   ctx.translate(x, y);
   // Heat under-glow on the road when the discs are cooking.
   if (glow > 0.45) {
-    puffAt(ctx, 0, h * 0.47, w * 0.46, h * 0.07, `rgba(255,90,20,${0.22 * glow})`);
+    ell(0, 0.50, 0.46, 0.07, `rgba(255,90,20,${0.22 * glow})`);
   }
-  // Contact shadow, offset down-left (sheet): pool 110% of
-  // track width, darkest at the tyre patches. No floating.
-  puffAt(ctx, -w * 0.05, h * 0.525, w * 0.62, h * 0.075, 'rgba(0,0,0,0.16)');
-  puffAt(ctx, -w * 0.05, h * 0.512, w * 0.567, h * 0.052, 'rgba(0,0,0,0.34)');
-  puffAt(ctx, -w * 0.452, h * 0.514, w * 0.075, h * 0.016, 'rgba(0,0,0,0.5)');
-  puffAt(ctx, w * 0.452, h * 0.506, w * 0.078, h * 0.016, 'rgba(0,0,0,0.5)');
+  // Contact shadow: a soft pool under the whole car,
+  // darkest at the two tyre patches. No floating.
+  ell(-0.03, 0.545, 0.63, 0.072, 'rgba(0,0,0,0.16)');
+  ell(-0.03, 0.535, 0.575, 0.05, 'rgba(0,0,0,0.32)');
+  ell(-WCX, 0.537, 0.105, 0.016, 'rgba(0,0,0,0.5)');
+  ell(WCX, 0.537, 0.105, 0.016, 'rgba(0,0,0,0.5)');
   // Speed plume off the rear tyres (opts.plume 0..1 from
   // speed; dust-tinted when off-road).
   if (opts.plume > 0.05) {
     const pl = opts.plume;
     const tint = opts.dust ? '216,190,160' : '238,232,244';
     for (const sgn of [-1, 1]) {
-      puffAt(ctx, sgn * w * (0.53 + puff * 0.03), h * 0.44, w * (0.07 + 0.05 * pl), h * (0.05 + 0.04 * pl), `rgba(${tint},${0.26 * pl})`);
-      puffAt(ctx, sgn * w * (0.60 + puff * 0.04), h * 0.52, w * (0.11 + 0.07 * pl), h * (0.06 + 0.05 * pl), `rgba(${tint},${0.17 * pl})`);
+      ell(sgn * (0.55 + puff * 0.03), 0.44, 0.09 + 0.06 * pl, 0.06 + 0.05 * pl, `rgba(${tint},${0.34 * pl})`);
+      ell(sgn * (0.64 + puff * 0.04), 0.52, 0.14 + 0.08 * pl, 0.07 + 0.06 * pl, `rgba(${tint},${0.22 * pl})`);
+      ell(sgn * (0.74 + puff * 0.05), 0.56, 0.16 + 0.09 * pl, 0.06 + 0.05 * pl, `rgba(${tint},${0.13 * pl})`);
     }
-    puffAt(ctx, 0, h * 0.56, w * (0.2 + 0.16 * pl), h * 0.05, `rgba(${tint},${0.12 * pl})`);
+    ell(0, 0.57, 0.2 + 0.16 * pl, 0.05, `rgba(${tint},${0.12 * pl})`);
   }
-  // Smoke off the rear corners while discs cook.
+  // Smoke boiling off the rear tyres while the discs cook —
+  // emission points sit at the NEW wheel positions, low and
+  // wide, so hard braking reads in a still frame.
   if (opts.smoke || heat > 560) {
-    const sa = 0.13 + 0.13 * Math.min(1, (heat - 420) / 380);
-    const wisps = [[-0.515, 0.03, -0.02, 0.045, 0.075, 1], [0.515, 0.02, -0.02, 0.038, 0.065, 1],
-      [-0.55, 0.04, -0.2, 0.06, 0.1, 0.55], [0.55, 0.03, -0.16, 0.05, 0.09, 0.55]];
-    for (const [sx, sp, sy, srx, sry, sk] of wisps) {
-      puffAt(ctx, sx * w + Math.sign(sx) * puff * sp * w, sy * h, srx * w, sry * h,
-        `rgba(233,227,219,${sa * sk})`);
+    const sa = 0.25 + 0.17 * Math.min(1, (heat - 420) / 380);
+    const wisps = [[-0.50, 0.24, 0.045, 0.075, 1], [0.50, 0.24, 0.038, 0.065, 1],
+      [-0.54, 0.34, 0.06, 0.1, 0.55], [0.54, 0.34, 0.05, 0.09, 0.55],
+      [-0.50, 0.42, 0.075, 0.10, 0.9], [0.50, 0.42, 0.075, 0.10, 0.9],
+      [-0.58, 0.47, 0.10, 0.09, 0.6], [0.58, 0.47, 0.10, 0.09, 0.6]];
+    for (const [sx, sy, srx, sry, sk] of wisps) {
+      ell(sx + Math.sign(sx) * puff * 0.02, sy, srx, sry, `rgba(233,227,219,${sa * sk})`);
     }
   }
   // Dust at the tyres (off-road or drifting, from state).
   if (opts.dust) {
-    puffAt(ctx, -w * 0.50, h * 0.48, w * (0.09 + puff * 0.04), h * 0.05, 'rgba(216,201,170,0.5)');
-    puffAt(ctx, w * 0.50, h * 0.48, w * (0.08 + puff * 0.03), h * 0.045, 'rgba(216,201,170,0.5)');
-    puffAt(ctx, 0, h * 0.5, w * 0.17, h * 0.04, 'rgba(216,201,170,0.3)');
+    ell(-0.50, 0.50, 0.09 + puff * 0.04, 0.05, 'rgba(216,201,170,0.5)');
+    ell(0.50, 0.50, 0.08 + puff * 0.03, 0.045, 'rgba(216,201,170,0.5)');
+    ell(0, 0.52, 0.17, 0.04, 'rgba(216,201,170,0.3)');
   }
-  // Mirrors: small black ears at the glass's lower corners.
-  ctx.fillStyle = '#14120f';
-  ctx.beginPath();
-  ctx.ellipse(-w * 0.498, -h * 0.115, w * 0.030, h * 0.050, 0, 0, Math.PI * 2);
-  ctx.ellipse(w * 0.498, -h * 0.115, w * 0.030, h * 0.050, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Side wraps: thin body-colour slivers at both edges —
-  // right lit, left shaded (sheet: a wrap, not a flank).
-  // They taper at the waist and swell over the haunches.
-  face([[0.455, -0.40], [0.50, -0.325], [0.515, -0.05], [0.535, 0.17], [0.52, 0.32], [0.50, 0.39]], shade(main, 1.12));
-  face([[-0.455, -0.40], [-0.50, -0.325], [-0.515, -0.05], [-0.535, 0.17], [-0.52, 0.32], [-0.50, 0.39]], shade(main, 0.6));
-  // Rim light: hard pale edge down the lit wrap.
-  ctx.strokeStyle = 'rgba(255,244,220,0.5)';
+
+  // ---- THE WING: dark, thin, at roof height. The blade is
+  // drawn first (it stands behind the cabin); its pylons
+  // are drawn later, over the glasshouse flanks.
+  const WING = '#23201b';
+  const WING_TOP = '#49433a';
+  const PYLON = '#1d1a16';
+  if (SP.lip) {
+    // Tourer: a low dark lip wing hugging the deck.
+    poly([[-0.42, -0.360], [0.42, -0.360], [0.40, -0.330], [-0.40, -0.330]], WING);
+    poly([[-0.42, -0.360], [0.42, -0.360], [0.415, -0.351], [-0.415, -0.351]], WING_TOP);
+  } else {
+    const span = 0.555 * SP.wing;
+    // Blade: a thin straight-edged airfoil, top face lit.
+    poly([[-span, -0.446], [span, -0.446], [span - 0.02, -0.404], [-span + 0.02, -0.404]], WING);
+    poly([[-span, -0.446], [span, -0.446], [span - 0.008, -0.434], [-span + 0.008, -0.434]], WING_TOP);
+    // Endplates: dark plates closing the blade tips.
+    for (const sgn of [-1, 1]) {
+      poly([[sgn * (span - 0.004), -0.474], [sgn * (span + 0.030), -0.474], [sgn * (span + 0.030), -0.384], [sgn * (span - 0.004), -0.384]], '#26231f');
+      if (h > 60) {
+        ctx.fillStyle = '#f5efdd';
+        ctx.font = `bold ${h * 0.062}px Arial, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(opts.number || '1', sgn * (span + 0.013) * w, -h * 0.429);
+      }
+    }
+  }
+
+  // ---- BODY SILHOUETTE: straight lines only. Vertical-ish
+  // lower sides flare to hard shoulder corners at -0.05,
+  // then taper in straight lines to the deck edge.
+  poly([[-0.50, 0.50], [0.50, 0.50], [0.535, -0.17], [0.36, -0.29], [-0.36, -0.29], [-0.535, -0.17]], shade(main, 0.98));
+  // SIDE PLANES: straight-edged flanks wrapping the face —
+  // left dark, right lit — the inset face between them is
+  // the volume. No curves anywhere.
+  poly([[-0.535, -0.17], [-0.36, -0.29], [-0.285, -0.265], [-0.365, 0.02], [-0.385, 0.50], [-0.50, 0.50]], shade(main, 0.66));
+  poly([[0.535, -0.17], [0.36, -0.29], [0.285, -0.265], [0.365, 0.02], [0.385, 0.50], [0.50, 0.50]], shade(main, 1.14));
+  // Rim light down the lit flank's straight outer edge.
+  ctx.strokeStyle = 'rgba(255,244,220,0.45)';
   ctx.lineWidth = Math.max(1, w * 0.006);
   ctx.beginPath();
-  ctx.moveTo(0.50 * w, -0.325 * h);
-  ctx.lineTo(0.515 * w, -0.05 * h);
-  ctx.lineTo(0.535 * w, 0.17 * h);
-  ctx.lineTo(0.52 * w, 0.32 * h);
+  ctx.moveTo(0.36 * w, -0.29 * h);
+  ctx.lineTo(0.535 * w, -0.17 * h);
+  ctx.lineTo(0.50 * w, 0.50 * h);
   ctx.stroke();
-  // The deck lid: a SHORT top plane (body +0.30) — cabin far
-  // back, so the lid is a thin cap, not a bonnet.
-  face([[-0.33, -0.50], [0.33, -0.50], [0.42, -0.425], [-0.42, -0.425]], shade(main, 1.30));
-  // Top-light gradient, stepped: two pale bands falling
-  // from the crown toward the working tone.
-  face([[-0.33, -0.50], [0.33, -0.50], [0.372, -0.462], [-0.372, -0.462]], 'rgba(255,250,238,0.28)');
-  face([[-0.372, -0.462], [0.372, -0.462], [0.398, -0.44], [-0.398, -0.44]], 'rgba(255,250,238,0.12)');
-  // Glass slivers at the lid's sides.
-  face([[0.33, -0.50], [0.36, -0.50], [0.448, -0.425], [0.42, -0.425]], darkN);
-  face([[-0.33, -0.50], [-0.36, -0.50], [-0.448, -0.425], [-0.42, -0.425]], darkN);
-  // Gloss sweep across the lid from the lit side, and a
-  // bright rim where the lid meets the roof band.
-  face([[-0.33, -0.50], [0.04, -0.50], [0.22, -0.425], [-0.15, -0.425]], 'rgba(255,246,230,0.30)');
-  ctx.strokeStyle = 'rgba(255,248,235,0.5)';
-  ctx.lineWidth = Math.max(1, w * 0.006);
-  ctx.beginPath();
-  ctx.moveTo(-0.42 * w, -0.425 * h);
-  ctx.lineTo(0.42 * w, -0.425 * h);
-  ctx.stroke();
-  // Deck roundel: the number rides the lid (spec §7).
-  ctx.fillStyle = '#f5efdd';
-  ctx.beginPath();
-  ctx.ellipse(0, -h * 0.462, w * 0.066, h * 0.026, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(28,16,10,0.65)';
-  ctx.lineWidth = Math.max(1, w * 0.005);
-  ctx.stroke();
+  // Lower face tier: a darker body-tone plane between the
+  // light clusters and the black band, so the rear face
+  // reads in two tiers like the concept sheet, not one
+  // flat field.
+  poly([[-0.385, 0.13], [0.385, 0.13], [0.39, 0.25], [-0.39, 0.25]], shade(main, 0.88));
+  // DECK PLANE: the lit shelf behind the glasshouse.
+  poly([[-0.36, -0.29], [0.36, -0.29], [0.27, -0.205], [-0.27, -0.205]], shade(main, 1.30));
+  poly([[-0.36, -0.29], [0.36, -0.29], [0.325, -0.252], [-0.325, -0.252]], 'rgba(255,250,238,0.20)');
+  // Wing shadow pooled on the deck.
+  poly([[-0.31, -0.288], [0.31, -0.288], [0.31, -0.262], [-0.31, -0.262]], 'rgba(16,6,12,0.18)');
+
+  // ---- GLASSHOUSE: a flat-topped trapezoid frame in body
+  // colour, black glass inset. Far narrower than the
+  // shoulders (±0.255 base vs ±0.545), straight raked sides.
+  poly([[-0.255, -0.26], [0.255, -0.26], [0.185, -0.52], [-0.185, -0.52]], shade(main, 1.06));
+  const glass = ctx.createLinearGradient(0, -0.492 * h, 0, -0.285 * h);
+  glass.addColorStop(0, '#26334d');
+  glass.addColorStop(0.35, '#111a2c');
+  glass.addColorStop(1, '#05080f');
+  poly([[-0.215, -0.285], [0.215, -0.285], [0.148, -0.492], [-0.148, -0.492]], glass);
+  poly([[-0.10, -0.49], [-0.045, -0.49], [0.03, -0.29], [-0.025, -0.29]], 'rgba(220,232,255,0.13)');
+  // Mirrors: angular body-colour ears at the glass base.
+  for (const sgn of [-1, 1]) {
+    poly([[sgn * 0.252, -0.272], [sgn * 0.308, -0.256], [sgn * 0.302, -0.214], [sgn * 0.248, -0.224]], shade(main, 1.10));
+    poly([[sgn * 0.270, -0.260], [sgn * 0.300, -0.250], [sgn * 0.296, -0.226], [sgn * 0.266, -0.232]], '#14120f');
+  }
+  // Wing pylons: two SHORT dark struts at the deck edges,
+  // drawn over the glasshouse flanks so the blade reads
+  // mounted. They rise only from deck (-0.28) to blade
+  // (-0.425) — the blade stays at roof height.
+  if (SP.lip) {
+    for (const sgn of [-1, 1]) {
+      poly([[sgn * 0.268, -0.29], [sgn * 0.302, -0.29], [sgn * 0.300, -0.334], [sgn * 0.270, -0.334]], PYLON);
+    }
+  } else {
+    for (const sgn of [-1, 1]) {
+      poly([[sgn * 0.262, -0.275], [sgn * 0.300, -0.275], [sgn * 0.295, -0.412], [sgn * 0.268, -0.412]], PYLON);
+    }
+  }
+
+  // Angular haunch shade over each rear wheel: a straight-
+  // edged fender volume, lit on the right, dark on the left.
+  for (const sgn of [-1, 1]) {
+    poly([[sgn * 0.345, 0.10], [sgn * 0.495, -0.02], [sgn * 0.515, 0.20], [sgn * 0.40, 0.29]],
+      shade(main, sgn < 0 ? 0.80 : 1.10));
+  }
+  // A rival's livery stripe across the face.
+  if (opts.stripe) {
+    poly([[-0.36, 0.155], [0.36, 0.155], [0.365, 0.195], [-0.365, 0.195]], shade(main, 1.32));
+  }
+
+  // ---- TAIL LIGHTS: two LARGE segmented red clusters at
+  // shoulder height — blocky lenses in dark housings, like
+  // the concept sheet. Braking floods them.
+  for (const sgn of [-1, 1]) {
+    poly([[sgn * 0.045, -0.030], [sgn * 0.348, -0.030], [sgn * 0.348, 0.118], [sgn * 0.045, 0.118]], '#200a08');
+    if (braking) {
+      poly([[sgn * 0.045, -0.030], [sgn * 0.348, -0.030], [sgn * 0.348, 0.118], [sgn * 0.045, 0.118]], 'rgba(255,64,32,0.25)');
+    }
+    for (let i = 0; i < 3; i++) {
+      const x0 = sgn * (0.066 + i * 0.089);
+      const x1 = sgn * (0.066 + (i + 1) * 0.089 - 0.015);
+      const hot = i === 2;
+      poly([[x0, -0.010], [x1, -0.010], [x1, 0.098], [x0, 0.098]],
+        braking ? (hot ? '#ff9a68' : '#f4502e') : (hot ? '#ff5a3c' : '#d8352a'));
+      poly([[x0, -0.010], [x1, -0.010], [x1, 0.006], [x0, 0.006]], 'rgba(255,200,170,0.5)');
+    }
+  }
+  // Plate recess with the number, when the rig is big enough.
+  poly([[-0.075, 0.145], [0.075, 0.145], [0.075, 0.235], [-0.075, 0.235]], 'rgba(10,10,16,0.55)');
   if (h > 100) {
-    ctx.fillStyle = '#1c1a18';
-    ctx.font = `bold ${h * 0.048}px Arial, sans-serif`;
+    ctx.fillStyle = '#f5efdd';
+    ctx.font = `bold ${h * 0.075}px Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(opts.number || '1', 0, -h * 0.460);
+    ctx.fillText(opts.number || '1', 0, h * 0.19);
   }
-  // Roof band: bodywork wrapping the glass on three sides.
-  face([[-0.46, -0.425], [0.46, -0.425], [0.465, -0.277], [-0.465, -0.277]], shade(main, 1.02));
-  // The wing (sheet: span = body width, blade at ~18%,
-  // pylons at +/-30%): airfoil, pylons widening at their
-  // feet, small endplates carrying the number.
-  puffAt(ctx, 0, -h * 0.29, w * 0.40, h * 0.014, 'rgba(20,8,16,0.25)');
-  for (const sgn of [-1, 1]) {
-    face([[sgn * 0.28, -0.30], [sgn * 0.32, -0.30], [sgn * 0.328, -0.25], [sgn * 0.272, -0.25]], shade(darkN, 0.55));
-  }
-  // Blade: body-colour sliver on top, the airfoil's mass
-  // dark — on the orange band it must read as a wing, not a
-  // stripe (the reference blade is near-black).
-  face([[-0.50, -0.345], [0.50, -0.345], [0.50, -0.334], [-0.50, -0.334]], shade(main, 1.45));
-  face([[-0.50, -0.334], [0.50, -0.334], [0.488, -0.298], [-0.488, -0.298]], shade(darkN, 0.75));
-  ctx.strokeStyle = 'rgba(245,184,30,0.85)';
-  ctx.lineWidth = Math.max(1, w * 0.006);
-  ctx.beginPath();
-  ctx.moveTo(-0.50 * w, -0.334 * h);
-  ctx.lineTo(0.50 * w, -0.334 * h);
-  ctx.stroke();
-  for (const sgn of [-1, 1]) {
-    face([[sgn * 0.50, -0.362], [sgn * 0.535, -0.362], [sgn * 0.535, -0.282], [sgn * 0.50, -0.282]], shade(main, 1.05));
-    if (h > 60) {
-      ctx.fillStyle = shade(darkN, 0.4);
-      ctx.font = `bold ${h * 0.07}px Arial, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(opts.number || '1', sgn * w * 0.5175, -h * 0.32);
-    }
-  }
-  // The rear face: one plane from the glass base to the
-  // diffuser band; panel, pods and stripe are its marks.
-  face([[-0.465, -0.277], [0.465, -0.277], [0.50, 0.39], [-0.50, 0.39]], shade(main, 0.97));
-  ctx.strokeStyle = 'rgba(30,18,12,0.45)';
-  ctx.lineWidth = Math.max(1, w * 0.006);
-  ctx.beginPath();
-  ctx.moveTo(-0.465 * w, -0.277 * h);
-  ctx.lineTo(0.465 * w, -0.277 * h);
-  ctx.lineTo(0.50 * w, 0.39 * h);
-  ctx.lineTo(-0.50 * w, 0.39 * h);
-  ctx.closePath();
-  ctx.stroke();
-  // The cabin window: GLASS trapezoid (sheet: ~52% wide,
-  // 22-38% of height, top narrower) — blue-purple gradient,
-  // near-black base, one specular streak, roof rail.
-  const glass = ctx.createLinearGradient(0, -0.277 * h, 0, -0.114 * h);
-  glass.addColorStop(0, '#5a4a8c');
-  glass.addColorStop(0.3, '#382a63');
-  glass.addColorStop(1, '#0d0a1c');
-  face([[-0.235, -0.277], [0.235, -0.277], [0.272, -0.114], [-0.272, -0.114]], glass);
-  face([[-0.16, -0.277], [-0.05, -0.277], [0.05, -0.114], [-0.03, -0.114]], 'rgba(235,240,255,0.15)');
-  face([[-0.24, -0.283], [0.24, -0.283], [0.235, -0.277], [-0.235, -0.277]], shade(main, 1.15));
-  ctx.strokeStyle = 'rgba(225,230,255,0.55)';
-  ctx.lineWidth = Math.max(1, w * 0.005);
-  ctx.beginPath();
-  ctx.moveTo(-0.235 * w, -0.277 * h);
-  ctx.lineTo(0.235 * w, -0.277 * h);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(16,8,26,0.6)';
-  ctx.lineWidth = Math.max(1, w * 0.007);
-  ctx.beginPath();
-  ctx.moveTo(-0.272 * w, -0.114 * h);
-  ctx.lineTo(0.272 * w, -0.114 * h);
-  ctx.stroke();
-  // Side-pods: shaped panels into the arches — clean
-  // polygon, hard top edge, body -0.20, one vent slit each;
-  // heat haze bursts from the slits when cooking.
-  for (const sgn of [-1, 1]) {
-    face([[sgn * 0.385, 0.08], [sgn * 0.48, 0.15], [sgn * 0.495, 0.32], [sgn * 0.41, 0.35]], shade(main, 0.8));
-    face([[sgn * 0.41, 0.20], [sgn * 0.472, 0.22], [sgn * 0.472, 0.24], [sgn * 0.41, 0.22]], 'rgba(12,6,10,0.85)');
-    if (opts.smoke || heat > 560) {
-      puffAt(ctx, sgn * w * 0.515, h * 0.20, w * 0.035, h * 0.06, 'rgba(233,227,219,0.20)');
-    }
-  }
-  // Haunches: lit masses swelling over the rear tyres at
-  // 55-75% of height, outer edge ~flush with the tyre face.
-  for (const sgn of [-1, 1]) {
-    ctx.fillStyle = shade(main, 0.62);
-    ctx.beginPath();
-    ctx.ellipse(sgn * w * 0.43, h * 0.165, w * 0.105, h * 0.125, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = shade(main, 1.10);
-    ctx.beginPath();
-    ctx.ellipse(sgn * w * 0.425, h * 0.145, w * 0.088, h * 0.105, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,246,230,0.14)';
-    ctx.beginPath();
-    ctx.ellipse(sgn * w * 0.41, h * 0.095, w * 0.055, h * 0.045, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // A rival's livery stripe across the face below the panel.
-  if (opts.stripe) {
-    face([[-0.49, 0.30], [0.49, 0.30], [0.495, 0.345], [-0.495, 0.345]], shade(main, 1.32));
-  }
-  // The rear panel: one dark panel (body -0.40) between
-  // the arches. Clusters sit INSIDE it in inset housings —
-  // 4 lit segments each, inner two brighter; a thin strip
-  // runs the crease. Sheet-placed: ~26% wide, tops at ~48%.
-  // Lights never float on paint.
-  face([[-0.40, -0.05], [0.40, -0.05], [0.40, 0.20], [-0.40, 0.20]], shade(main, 0.40));
-  ctx.strokeStyle = 'rgba(20,10,8,0.55)';
-  ctx.lineWidth = Math.max(1, w * 0.005);
-  ctx.beginPath();
-  ctx.moveTo(-0.40 * w, -0.05 * h);
-  ctx.lineTo(0.40 * w, -0.05 * h);
-  ctx.stroke();
-  if (braking) {
-    face([[-0.40, -0.035], [0.40, -0.035], [0.40, 0.115], [-0.40, 0.115]], 'rgba(255,64,32,0.22)');
-  }
-  for (const sgn of [-1, 1]) {
-    face([[sgn * 0.075, -0.005], [sgn * 0.335, -0.005], [sgn * 0.335, 0.145], [sgn * 0.075, 0.145]], shade(main, 0.20));
-    // i counts from the panel centre outward; inner two brighter.
-    for (let i = 0; i < 4; i++) {
-      const x0 = sgn * (0.085 + i * 0.0625);
-      const x1 = sgn * (0.085 + (i + 1) * 0.0625 - 0.006);
-      const hot = i < 2;
-      face([[x0, 0.007], [x1, 0.007], [x1, 0.133], [x0, 0.133]],
-        braking ? (hot ? '#ff8a5c' : '#f4502e') : (hot ? '#ff5a3c' : '#d8352a'));
-      face([[x0, 0.007], [x1, 0.007], [x1, 0.027], [x0, 0.027]], 'rgba(255,200,170,0.55)');
-    }
-  }
-  face([[-0.40, 0.162], [0.40, 0.162], [0.40, 0.180], [-0.40, 0.180]], braking ? '#ff5a3c' : '#6e1710');
-  // Wheels: TUCKED shoulders (sheet: ~10% of body width,
-  // mostly behind the body) — perspective-true ellipses
-  // (near larger, lower), tops swallowed by the haunches.
-  // Recess, flat tyre, sidewall, glowing disc, inset rim
-  // with accent spokes, arch lip over the top.
-  const ellF = (cx, cy, rx, ry, fill) => {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  const ring = (cx, cy, rx, ry, a0, a1, style, lw) => {
-    ctx.strokeStyle = style;
-    ctx.lineWidth = Math.max(1, lw);
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, a0, a1);
-    ctx.stroke();
-  };
-  for (const sgn of [-1, 1]) {
-    const near = sgn > 0;
-    const rx = w * (near ? 0.055 : 0.050);
-    const ry = h * (near ? 0.158 : 0.148);
-    const cx = sgn * w * (near ? 0.452 : 0.445);
-    const flat = (near ? 0.512 : 0.502) * h;
-    const cy = flat - ry * 0.88;
-    // Contact pool under the tyre's flat.
-    ellF(cx, flat + h * 0.004, rx * 1.05, h * 0.015, 'rgba(0,0,0,0.42)');
-    // Arch recess: the dark mouth the tyre tucks into.
-    ellF(cx, cy, rx * 1.13, ry * 1.10, '#0a0806');
-    // Tyre, bottom flattened on the chord at the ground line.
-    ctx.fillStyle = '#16130e';
-    ctx.beginPath();
-    const ca = Math.asin(0.88);
-    ctx.ellipse(cx, cy, rx, ry, 0, ca, Math.PI - ca, true);
-    ctx.closePath();
-    ctx.fill();
-    // Tread shoulder ring, then the sidewall step inset.
-    ring(cx, cy, rx * 0.93, ry * 0.93, 0, Math.PI * 2, '#221c14', rx * 0.13);
-    ellF(cx - sgn * rx * 0.09, cy - ry * 0.02, rx * 0.84, ry * 0.84, '#282219');
-    // The disc: an ellipse in the rim's proportions, glowing
-    // with heat behind the spokes (glow scales with heat).
-    const dcx = cx - sgn * rx * 0.12;
-    const dcy = cy - ry * 0.02;
-    ellF(dcx, dcy, rx * 0.55, ry * 0.55, '#3a3733');
-    if (glow > 0.05) {
-      ellF(dcx, dcy, rx * 0.58, ry * 0.58,
-        `rgba(255,${Math.round(150 - glow * 70)},20,${0.3 + 0.65 * glow})`);
-    }
-    // Rim ring inset, one highlight arc, five tapered accent
-    // spokes following the ellipse, bright hub.
-    ring(dcx, dcy, rx * 0.61, ry * 0.61, 0, Math.PI * 2, '#7d838f', rx * 0.11);
-    ring(dcx, dcy, rx * 0.61, ry * 0.61, Math.PI * 1.08, Math.PI * 1.52, 'rgba(255,255,255,0.8)', rx * 0.11);
-    ctx.fillStyle = shade(main, 1.15);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.5;
-      const c2 = Math.cos(a);
-      const s2 = Math.sin(a);
-      ctx.beginPath();
-      ctx.moveTo(dcx - s2 * rx * 0.08, dcy + c2 * ry * 0.08);
-      ctx.lineTo(dcx + (c2 - s2 * 0.34) * rx * 0.60, dcy + (s2 + c2 * 0.34) * ry * 0.60);
-      ctx.lineTo(dcx + (c2 + s2 * 0.34) * rx * 0.60, dcy + (s2 - c2 * 0.34) * ry * 0.60);
-      ctx.lineTo(dcx + s2 * rx * 0.08, dcy - c2 * ry * 0.08);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ellF(dcx, dcy, rx * 0.17, ry * 0.17, '#dfe4ec');
-    ellF(dcx, dcy, rx * 0.07, ry * 0.07, '#33373f');
-    // Shadow-gap seam, then the arch lip (body -0.25) over the
-    // tyre's top: the tyre tucks UNDER the arch.
-    ring(cx, cy, rx * 1.09, ry * 1.07, Math.PI * 1.04, Math.PI * 1.96, 'rgba(8,5,8,0.85)', rx * 0.10);
-    ring(cx, cy, rx * 1.17, ry * 1.13, Math.PI * 1.03, Math.PI * 1.97, shade(main, 0.75), Math.max(2, rx * 0.30));
-  }
-  // The lower band (sheet: black, ~12% of height): 4-fin
-  // diffuser with top-edge highlights, real exhaust pipes.
-  face([[-0.50, 0.39], [0.50, 0.39], [0.50, 0.515], [-0.50, 0.515]], '#17120d');
-  ctx.strokeStyle = 'rgba(255,240,210,0.18)';
+
+  // ---- BLACK LOWER BAND: the bottom quarter of the rear
+  // face is black — bumper, diffuser and valance in one
+  // band that grounds the car against the body colour.
+  poly([[-0.50, 0.25], [0.50, 0.25], [0.50, 0.50], [-0.50, 0.50]], '#151009');
+  ctx.strokeStyle = 'rgba(255,240,210,0.25)';
   ctx.lineWidth = Math.max(1, w * 0.004);
   ctx.beginPath();
-  ctx.moveTo(-0.50 * w, 0.39 * h);
-  ctx.lineTo(0.50 * w, 0.39 * h);
+  ctx.moveTo(-0.50 * w, 0.25 * h);
+  ctx.lineTo(0.50 * w, 0.25 * h);
   ctx.stroke();
-  for (let i = 0; i < 4; i++) {
-    const fx = -0.165 + i * 0.11;
-    face([[fx, 0.425], [fx + 0.02, 0.425], [fx + 0.026, 0.512], [fx - 0.006, 0.512]], '#0c0a08');
-    ctx.strokeStyle = 'rgba(255,240,210,0.35)';
-    ctx.lineWidth = Math.max(1, w * 0.004);
-    ctx.beginPath();
-    ctx.moveTo(fx * w, 0.425 * h);
-    ctx.lineTo((fx + 0.02) * w, 0.425 * h);
-    ctx.stroke();
+  poly([[-0.50, 0.262], [0.50, 0.262], [0.50, 0.278], [-0.50, 0.278]], '#3a352c');
+  // Diffuser fins: dark blades hanging in the band's centre.
+  for (let i = 0; i < 5; i++) {
+    const fx = -0.19 + i * 0.095;
+    poly([[fx, 0.315], [fx + 0.020, 0.315], [fx + 0.030, 0.485], [fx + 0.004, 0.485]], '#050403');
+    poly([[fx, 0.315], [fx + 0.020, 0.315], [fx + 0.022, 0.335], [fx + 0.002, 0.335]], 'rgba(255,240,210,0.28)');
   }
-  // Exhaust pipes: metal ring, near-black hole, heat
-  // shimmer when the discs are cooking.
+  // Twin exhausts: metal ring, near-black hole.
   for (const sgn of [-1, 1]) {
-    ctx.fillStyle = '#8f96a3';
-    ctx.beginPath();
-    ctx.ellipse(sgn * w * 0.30, h * 0.452, w * 0.033, h * 0.020, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#07060a';
-    ctx.beginPath();
-    ctx.ellipse(sgn * w * 0.30, h * 0.452, w * 0.022, h * 0.0125, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ell(sgn * 0.355, 0.415, 0.034, 0.019, '#7d838e');
+    ell(sgn * 0.355, 0.415, 0.022, 0.011, '#06050a');
     if (glow > 0.5) {
-      puffAt(ctx, sgn * w * 0.30, h * 0.41, w * 0.02, h * 0.012, `rgba(255,180,120,${0.12 * glow})`);
+      ell(sgn * 0.355, 0.375, 0.02, 0.012, `rgba(255,180,120,${0.12 * glow})`);
     }
+  }
+
+  // ---- TYRES, SEEN FROM THE REAR (pass 4): no circles,
+  // no spokes — from directly behind a wheel is a tread
+  // BLOCK: near-black, tread-width wide, its top lost
+  // under the fender brow and only the lower tread
+  // standing below the black band, bottom corners
+  // slightly rounded where it meets the road.
+  for (const sgn of [-1, 1]) {
+    const x0 = sgn * (WCX - THW), x1 = sgn * (WCX + THW);
+    const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
+    // Heat glow from the disc, pooled BEHIND the block —
+    // it spills at the block's edges, never a lit disc.
+    if (glow > 0.05) {
+      ell(sgn * WCX, 0.40, THW * 1.15, 0.115,
+        `rgba(255,${Math.round(150 - glow * 70)},20,${0.20 + 0.45 * glow})`);
+    }
+    // The block itself: straight sides, rounded bottom
+    // corners (small quadratic arcs at the contact patch).
+    const r = Math.min(0.020 * w, (TBOT - TTOP) * h * 0.25);
+    ctx.fillStyle = '#171410';
+    ctx.beginPath();
+    ctx.moveTo(lo * w, TTOP * h);
+    ctx.lineTo(hi * w, TTOP * h);
+    ctx.lineTo(hi * w, TBOT * h - r);
+    ctx.quadraticCurveTo(hi * w, TBOT * h, hi * w - r, TBOT * h);
+    ctx.lineTo(lo * w + r, TBOT * h);
+    ctx.quadraticCurveTo(lo * w, TBOT * h, lo * w, TBOT * h - r);
+    ctx.closePath();
+    ctx.fill();
+    // Tread shading: a faintly lit centre column, darker
+    // outer shoulder, and two whisper-thin vertical tread
+    // grooves — texture, not detail.
+    poly([[sgn * (WCX - THW * 0.45), TTOP], [sgn * (WCX + THW * 0.45), TTOP],
+      [sgn * (WCX + THW * 0.45), TBOT], [sgn * (WCX - THW * 0.45), TBOT]], 'rgba(255,246,230,0.055)');
+    poly([[sgn * (WCX + THW * 0.78), TTOP], [sgn * (WCX + THW), TTOP],
+      [sgn * (WCX + THW), TBOT], [sgn * (WCX + THW * 0.78), TBOT]], 'rgba(0,0,0,0.38)');
+    for (const g of [-0.22, 0.22]) {
+      poly([[sgn * (WCX + THW * g - 0.006), TTOP + 0.02], [sgn * (WCX + THW * g + 0.006), TTOP + 0.02],
+        [sgn * (WCX + THW * g + 0.006), TBOT], [sgn * (WCX + THW * g - 0.006), TBOT]], 'rgba(0,0,0,0.30)');
+    }
+    // A small dark rim hint low on the block's INNER face
+    // — the one sliver of wheel a rear view can catch.
+    poly([[sgn * (WCX - THW), 0.452], [sgn * (WCX - THW * 0.72), 0.452],
+      [sgn * (WCX - THW * 0.72), TBOT], [sgn * (WCX - THW), TBOT]], '#2b2f36');
+    poly([[sgn * (WCX - THW), 0.452], [sgn * (WCX - THW * 0.72), 0.452],
+      [sgn * (WCX - THW * 0.72), 0.470], [sgn * (WCX - THW), 0.470]], 'rgba(230,236,244,0.20)');
+    // Top shadow where the block slides under the arch,
+    // then the straight fender brow over it — the tyre
+    // reads TUCKED under the body, emerging from shadow.
+    poly([[sgn * 0.348, 0.243], [sgn * 0.548, 0.243], [sgn * 0.548, 0.315], [sgn * 0.352, 0.315]], 'rgba(8,5,8,0.30)');
+    poly([[sgn * 0.348, 0.243], [sgn * 0.548, 0.243], [sgn * 0.548, 0.268], [sgn * 0.352, 0.268]], 'rgba(8,5,8,0.55)');
+    poly([[sgn * 0.342, 0.168], [sgn * 0.552, 0.168], [sgn * 0.548, 0.243], [sgn * 0.348, 0.243]], shade(main, sgn < 0 ? 0.74 : 1.04));
   }
   ctx.restore();
 }
+
 // Rivals ahead, far-to-near, on the road's projection table.
 export function drawRivals(ctx, race, width, height, cam) {
   const playerZ = race.player.z;
@@ -1401,25 +1458,25 @@ export function drawRivals(ctx, race, width, height, cam) {
     // Cover centre slot: the race leader ahead on the
     // axis, smaller with distance. Cover views only.
     if (view && view.cover && race.positions[0] && race.positions[0].rig === it.r) {
-      it.s = 0.8;
+      it.s = 0.62;
       it.screenX = width / 2 + it.r.x * width * 0.04;
-      it.screenY = Math.max(height * 0.40, pTop - 62);
+      it.screenY = Math.max(height * 0.36, pTop - 64);
       it.centre = true;
       return;
     }
     const side = it.r.x < 0 ? 'left' : 'right';
     const rank = colRank[side]++;
-    const s = Math.max(0.55, 1.12 * Math.pow(0.82, rank));
+    const s = Math.max(0.55, 1.12 * Math.pow(0.82, rank)) * (view && view.cover ? 0.72 : 1);
     const halfW = 190 * s * 0.58;
     const off = pHalfW * 0.58 + halfW + 12 - rank * 30;
     it.s = s;
     it.screenX = width / 2 + (side === 'left' ? -off : off);
-    it.screenY = Math.max(height * 0.40, pTop - 34 - rank * 104);
+    it.screenY = Math.max(height * 0.40, pTop - 34 - rank * 104 - (view && view.cover ? 44 : 0));
   });
   // Draw far-to-near so nearer rigs overlap farther ones.
   for (const it of items) {
     const { r, screenX, screenY, s } = it;
-    drawRig(ctx, screenX, screenY, s, { color: (r.rig && r.rig.color) || r.color || '#888', dark: '#333' }, {
+    drawRig(ctx, screenX, screenY, s, { color: (r.rig && r.rig.color) || r.color || '#888', dark: '#333', shape: ['dart', 'bruiser', 'tourer', 'luge'][hashStr(r.name || 'R') % 4] }, {
       heat: r.heat,
       braking: r.heat > 400,
       number: String((race.positions.find((p) => p.rig === r) || {}).pos || '?'),
@@ -1474,8 +1531,43 @@ export function updateParticles(particles, dt) {
 // of raceTime — deterministic. (No rain event exists to draw.)
 export function drawWeather(ctx, race, width, height) {
   const ev = race.activeEvent;
-  if (!ev) return;
   const t = race.raceTime;
+  if (!ev) {
+    // Ambient atmosphere for staged daylight frames (v22):
+    // a soft sun-glare wash off the sea side and two slow
+    // haze veils at the horizon — weather present in the
+    // cover without an event, kept clear of cars and HUD.
+    if (race.camera && race.camera.day) {
+      const gl = ctx.createRadialGradient(width * 0.80, height * 0.16, 10, width * 0.80, height * 0.16, width * 0.42);
+      gl.addColorStop(0, 'rgba(255,236,180,0.20)');
+      gl.addColorStop(1, 'rgba(255,236,180,0)');
+      ctx.fillStyle = gl;
+      ctx.fillRect(0, 0, width, height * 0.55);
+      ctx.fillStyle = '#eef6fa';
+      for (let i = 0; i < 2; i++) {
+        const bx = ((((t * 7 * (i ? -1 : 1) + i * 389) % (width + 460)) + width + 460) % (width + 460)) - 230;
+        ctx.globalAlpha = 0.07;
+        ctx.beginPath();
+        ctx.ellipse(bx, height * (0.335 + i * 0.045), 260 - i * 40, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    return;
+  }
+  if (ev.id === 'glare') {
+    // Low-sun glare: warm wash from the sun side, a bright
+    // core bloom, and a veiling band low over the road.
+    const gl = ctx.createRadialGradient(width * 0.78, height * 0.18, 10, width * 0.78, height * 0.18, width * 0.5);
+    gl.addColorStop(0, 'rgba(255,240,190,0.34)');
+    gl.addColorStop(0.4, 'rgba(255,205,130,0.16)');
+    gl.addColorStop(1, 'rgba(255,205,130,0)');
+    ctx.fillStyle = gl;
+    ctx.fillRect(0, 0, width, height * 0.7);
+    ctx.fillStyle = 'rgba(255,244,205,0.10)';
+    ctx.fillRect(0, height * 0.30, width, height * 0.10);
+    return;
+  }
   if (ev.id === 'fog') {
     ctx.fillStyle = '#eef0f8';
     for (let i = 0; i < 5; i++) {

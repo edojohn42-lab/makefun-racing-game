@@ -467,27 +467,71 @@ export function drawShadowHeadline(ctx, race, width) {
 // Descent elevation profile floating bare in the scene:
 // dark under-stroke, cream line, red dot for you.
 export function drawStripMap(ctx, race, x, y, w, h) {
-  const profile = elevationProfile(race.track);
-  const min = Math.min(...profile);
-  const max = Math.max(...profile);
-  const pts = profile.map((v, i) => [
-    x + (i / (profile.length - 1)) * w,
-    y + h - ((v - min) / (max - min || 1)) * h,
+  // The circuit as a CLOSED LOOP (v22): the lap is a ring of
+  // segments, so the map integrates each segment's curve into
+  // a heading and walks the circuit's outline, closing the
+  // path back on its start — the same loop the lap counter
+  // wraps on. (Previously this drew the elevation profile as
+  // an open line, which read as point-to-point.)
+  const segs = race.track.segments;
+  let heading = -Math.PI / 2;
+  let px = 0;
+  let py = 0;
+  const raw = segs.map((s) => {
+    heading += s.curve * 0.055;
+    px += Math.cos(heading);
+    py += Math.sin(heading);
+    return [px, py];
+  });
+  // Close the loop geometrically: distribute the closure
+  // error along the lap so the last point meets the first.
+  const ex = raw[raw.length - 1][0] - raw[0][0] + Math.cos(-Math.PI / 2 + segs[0].curve * 0.055);
+  const ey = raw[raw.length - 1][1] - raw[0][1] + Math.sin(-Math.PI / 2 + segs[0].curve * 0.055);
+  const pts0 = raw.map(([vx, vy], i) => [
+    vx - (ex * i) / raw.length,
+    vy - (ey * i) / raw.length,
   ]);
-  for (const [lw, col] of [[5.5, 'rgba(20,16,12,0.75)'], [2.5, CREAM]]) {
+  const xs = pts0.map((p) => p[0]);
+  const ys = pts0.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const sc = Math.min(w / (maxX - minX || 1), h / (maxY - minY || 1)) * 0.92;
+  const ox = x + w / 2 - ((minX + maxX) / 2) * sc;
+  const oy = y + h / 2 - ((minY + maxY) / 2) * sc;
+  const pts = pts0.map(([vx, vy]) => [ox + vx * sc, oy + vy * sc]);
+  for (const [lw, col] of [[8.5, 'rgba(16,12,10,0.88)'], [4.5, CREAM]]) {
     ctx.strokeStyle = col;
     ctx.lineWidth = lw;
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    pts.forEach(([qx, qy], i) => (i ? ctx.lineTo(qx, qy) : ctx.moveTo(qx, qy)));
+    ctx.closePath();
     ctx.stroke();
   }
+  // Start/finish: a chequered tick across the loop at
+  // segment 0 — the line the lap count wraps over.
+  const [fx, fy] = pts[0];
+  ctx.fillStyle = CREAM;
+  ctx.fillRect(fx - 5, fy - 2, 4, 4);
+  ctx.fillRect(fx + 1, fy + 2, 4, 4);
+  ctx.fillStyle = '#17121f';
+  ctx.fillRect(fx + 1, fy - 2, 4, 4);
+  ctx.fillRect(fx - 5, fy + 2, 4, 4);
+  // Field dots on the loop: rivals pale, you red.
+  const dotAt = (dist, r, col) => {
+    const f = (((dist % race.track.lapLength) + race.track.lapLength) % race.track.lapLength) / race.track.lapLength;
+    const idx = Math.floor(f * (pts.length - 1));
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(pts[idx][0], pts[idx][1], r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  if (race.rivals) race.rivals.forEach((r) => dotAt(r.dist ?? r.z, 3.4, (r.def && r.def.color) || r.color || 'rgba(247,241,222,0.9)'));
+  dotAt(race.player.dist ?? race.player.z, 5.5, RED_L);
   const lapPos = (race.player.z % race.track.lapLength) / race.track.lapLength;
-  const idx = Math.floor(lapPos * (profile.length - 1));
-  ctx.fillStyle = RED_L;
-  ctx.beginPath();
-  ctx.arc(pts[idx][0], pts[idx][1], 5.5, 0, Math.PI * 2);
-  ctx.fill();
+  const idx = Math.floor(lapPos * (pts.length - 1));
   ctx.strokeStyle = CREAM;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
