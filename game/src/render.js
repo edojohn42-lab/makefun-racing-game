@@ -140,9 +140,10 @@ function shade(hex, factor) {
 // ---- track furniture data, derived once per track from its sections --
 // cornerStart: a segment where a sharp section (|curve| >= 4) begins.
 // toCorner: how many segments ahead the next corner start is (ring
-// distance), and cornerCurve: that corner's curve. returnStart: where
-// the VALLEY RETURN section begins — the tunnel mouth stands there.
-// Boards and the portal print only what this data says.
+// distance), cornerCurve: that corner's curve, cornerName: its section
+// note. returnStart: where the VALLEY RETURN section begins — the
+// tunnel mouth stands there. Boards, the banner and the portal print
+// only what this data says.
 const furnitureCache = new WeakMap();
 function trackFurniture(track) {
   let f = furnitureCache.get(track);
@@ -160,14 +161,16 @@ function trackFurniture(track) {
   }
   const toCorner = new Array(len).fill(Infinity);
   const cornerCurve = new Array(len).fill(0);
+  const cornerName = new Array(len).fill('');
   let d = Infinity;
   let cc = 0;
+  let cn = '';
   for (let i = 2 * len - 1; i >= 0; i--) {
     const idx = ((i % len) + len) % len;
-    if (cornerStart[idx]) { d = 0; cc = segs[idx].curve; } else if (d !== Infinity) d++;
-    if (i < len) { toCorner[idx] = d; cornerCurve[idx] = cc; }
+    if (cornerStart[idx]) { d = 0; cc = segs[idx].curve; cn = segs[idx].note; } else if (d !== Infinity) d++;
+    if (i < len) { toCorner[idx] = d; cornerCurve[idx] = cc; cornerName[idx] = cn; }
   }
-  f = { cornerStart, returnStart, toCorner, cornerCurve };
+  f = { cornerStart, returnStart, toCorner, cornerCurve, cornerName };
   furnitureCache.set(track, f);
   return f;
 }
@@ -261,9 +264,13 @@ export function drawRoad(ctx, race, width, height, view) {
     ctx.lineTo(p2.x - p2.w, p2.y);
     ctx.closePath();
     ctx.fill();
-    // Rumble strips on the edges (red/white on sharp corners).
+    // Rumble strips on the edges: red/white on sharp corners AND on
+    // their entries — the last 100 m of run-in (toCorner 1-4, the same
+    // furniture data the distance boards read) wears the warning
+    // colours before the corner itself arrives.
     const sharp = Math.abs(seg.curve) >= 4;
-    const rum = sharp
+    const entry = furn.toCorner[segIdx] >= 1 && furn.toCorner[segIdx] <= 4;
+    const rum = sharp || entry
       ? (roadAlt ? '#c93b2e' : '#f2ede2')
       : day
         ? (roadAlt ? '#ece4cd' : '#d9cfb4')
@@ -283,17 +290,29 @@ export function drawRoad(ctx, race, width, height, view) {
     ctx.lineTo(p2.x + p2.w * 0.94, p2.y);
     ctx.closePath();
     ctx.fill();
-    // Centre dashes.
+    // Centre dashes, worn like real paint: a per-segment hash (the
+    // same family that places the trees, keyed to the segment so a
+    // dash wears identically every lap) fades some dashes and rubs
+    // others short — the line has a history, not a stencil.
     if (roadAlt) {
+      const wear = hash01(segIdx * 7 + 31);
+      const lenF = 0.55 + wear * 0.45;
+      const mx = p1.x + (p2.x - p1.x) * lenF;
+      const my = p1.y + (p2.y - p1.y) * lenF;
+      const mw = p1.w + (p2.w - p1.w) * lenF;
+      const wob = 0.75 + wear * 0.4;
+      const dashW1 = Math.max(1, p1.w * 0.03 * wob);
+      const dashW2 = Math.max(1, mw * 0.03 * wob);
       ctx.fillStyle = day ? '#f2ecd9' : '#e8d44f';
-      const dashW = Math.max(1, p1.w * 0.03);
+      ctx.globalAlpha = 0.55 + wear * 0.45;
       ctx.beginPath();
-      ctx.moveTo(p1.x - dashW, p1.y);
-      ctx.lineTo(p1.x + dashW, p1.y);
-      ctx.lineTo(p2.x + dashW, p2.y);
-      ctx.lineTo(p2.x - dashW, p2.y);
+      ctx.moveTo(p1.x - dashW1, p1.y);
+      ctx.lineTo(p1.x + dashW1, p1.y);
+      ctx.lineTo(mx + dashW2, my);
+      ctx.lineTo(mx - dashW2, my);
       ctx.closePath();
       ctx.fill();
+      ctx.globalAlpha = 1;
     }
     // Cliff barrier posts on the hairpin side.
     if (sharp && hash01(baseIndex + n) > 0.45) {
@@ -315,14 +334,22 @@ export function drawRoad(ctx, race, width, height, view) {
     // (4 and 2 segments of 25 m), only on the run-in where the road is
     // still gentle. The number printed is the real distance, from the
     // track's own section data; the board stands on the corner's
-    // exposed side.
+    // exposed side, anchored to the strip's true projected road edge
+    // (the size cap below only shapes the board, never its footing —
+    // with the cap as the anchor, a wide strip footed the board on
+    // the road itself, and the near boards on the cover's approach
+    // stood off-frame altogether).
     const toCorner = furn.toCorner[segIdx];
-    if ((toCorner === 4 || toCorner === 2) && Math.abs(seg.curve) < 4 && n <= 30 && !(fog && n > 30)
+    if ((toCorner === 4 || toCorner === 2) && Math.abs(seg.curve) < 4 && n <= 48 && !(fog && n > 30)
       && !(portalNear && n > portalN)) {
       const fw = Math.min(p1.w, 520);
       const bSide = furn.cornerCurve[segIdx] > 0 ? -1 : 1;
-      const bx = p1.x + bSide * fw * 1.24;
-      const bw = Math.max(10, Math.min(110, fw * 0.3));
+      const bx = p1.x + bSide * p1.w * 1.15;
+      // A distance board is a small roadside sign: its size follows
+      // the strip's own projected scale (p1.w), not the near-field
+      // cap — capped flat, a far board on a folded strip ballooned
+      // into a billboard at the horizon.
+      const bw = Math.max(10, Math.min(96, fw * 0.3, p1.w * 0.075));
       const bh = bw * 0.58;
       const postH = bh * 0.85;
       if (bx > -60 && bx < width + 60 && p1.y > 0 && p1.y < height + 40) {
@@ -339,6 +366,45 @@ export function drawRoad(ctx, race, width, height, view) {
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(String(toCorner * SEGMENT_LENGTH), bx, p1.y - postH - bh / 2 + 1);
+        }
+      }
+    }
+    // Corner banner: on the 100 m board's segment, on the opposite
+    // verge, a tall pole with a cloth that prints the corner's own
+    // name from the section data — the corner announces itself before
+    // you arrive, the way a named board does at a real hillclimb.
+    if (toCorner === 4 && Math.abs(seg.curve) < 4 && n <= 48 && !(fog && n > 30)
+      && !(portalNear && n > portalN)) {
+      const fw = Math.min(p1.w, 520);
+      const bSide = furn.cornerCurve[segIdx] > 0 ? 1 : -1;
+      const bx = p1.x + bSide * p1.w * 1.15;
+      const bw = Math.max(10, Math.min(110, fw * 0.3));
+      const bh = bw * 0.58;
+      const poleH = bh * 2.7;
+      if (bx > -60 && bx < width + 60 && p1.y > 0 && p1.y < height + 40) {
+        ctx.fillStyle = '#2c2620';
+        ctx.fillRect(bx - Math.max(1.5, bw * 0.035), p1.y - poleH, Math.max(3, bw * 0.07), poleH);
+        // The cloth hangs from the pole toward the road, so it stays
+        // in frame on whichever verge the pole stands.
+        const clothW = bw * 1.55;
+        const cx0 = bSide > 0 ? bx - clothW : bx;
+        ctx.fillStyle = '#1d2735';
+        ctx.fillRect(cx0, p1.y - poleH, clothW, bh);
+        ctx.strokeStyle = '#d9a441';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx0, p1.y - poleH, clothW, bh);
+        if (bh >= 13) {
+          const name = furn.cornerName[segIdx];
+          let fs = Math.round(bh * 0.36);
+          ctx.font = `bold ${fs}px 'Arial Narrow', Arial, sans-serif`;
+          while (fs > 6 && ctx.measureText(name).width > clothW * 0.9) {
+            fs -= 1;
+            ctx.font = `bold ${fs}px 'Arial Narrow', Arial, sans-serif`;
+          }
+          ctx.fillStyle = '#f5efdd';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(name, cx0 + clothW / 2, p1.y - poleH + bh / 2 + 1);
         }
       }
     }
@@ -411,7 +477,8 @@ export function drawRoad(ctx, race, width, height, view) {
       ctx.fillRect(p2.x - lw / 2, top + portalH * 0.2, lw * 0.7, lw * 1.1);
     }
     // Start gantry over the lap line (segment 0), with the descent's
-    // name on the banner — only when both posts land on screen.
+    // name on the banner and light pods printing the race's real
+    // light state — only when both posts land on screen.
     if (segIdx === 0 && n > 0 && p2.w >= 60 && p2.w <= 700 && !(portalNear && portalN < n)) {
       const postL = p2.x - p2.w * 1.03;
       const postR = p2.x + p2.w * 1.03;
@@ -440,6 +507,34 @@ export function drawRoad(ctx, race, width, height, view) {
             ctx.fillStyle = '#c9b995';
             ctx.font = `bold ${Math.round(clothH * 0.2)}px 'Arial Narrow', Arial, sans-serif`;
             ctx.fillText('· START LINE ·', p2.x, postTop + beamT + clothH * 0.76);
+          }
+          // Light pods hanging off the beam beside each post, printing
+          // the race's real light state: reds count the countdown down
+          // (the same numbers the countdown overlay prints), green
+          // once the field is away — the state comes from the race
+          // itself, never from the staging.
+          const goState = race.phase !== 'countdown' || race.countdown <= 1;
+          const litCount = goState ? 3 : Math.min(3, Math.ceil(race.countdown));
+          const podR = Math.max(2.5, p2.w * 0.014);
+          for (const px of [postL + postW + podR * 1.5, postR - postW - podR * 1.5]) {
+            const podTop = postTop + beamT + 2;
+            ctx.fillStyle = '#14100c';
+            ctx.fillRect(px - podR * 1.2, podTop, podR * 2.4, podR * 6.8);
+            for (let i = 0; i < 3; i++) {
+              const cy = podTop + podR * (1.3 + i * 2.2);
+              if (i < litCount) {
+                ctx.fillStyle = goState ? 'rgba(87,227,137,0.3)' : 'rgba(227,63,46,0.3)';
+                ctx.beginPath();
+                ctx.arc(px, cy, podR * 1.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = goState ? '#57e389' : '#e33f2e';
+              } else {
+                ctx.fillStyle = '#3a3733';
+              }
+              ctx.beginPath();
+              ctx.arc(px, cy, podR * 0.8, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
         }
       }
@@ -560,6 +655,9 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   const braking = !!opts.braking;
   const main = rig.color || '#c94f3d';
   const dark = rig.dark || '#333';
+  // shade() needs a 6-digit hex; a rival's '#333' expands to '#333333'.
+  const darkN = dark.length === 4
+    ? `#${dark[1]}${dark[1]}${dark[2]}${dark[2]}${dark[3]}${dark[3]}` : dark;
   const glow = Math.min(1, Math.max(0, (heat - 300) / 500) + (braking ? 0.3 : 0));
   const puff = hash01(hashStr(String(opts.number || '1')));
   ctx.save();
@@ -626,11 +724,21 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
       ctx.fill();
     }
   }
-  // Diffuser: the dark lower mass, with three vertical fins.
+  // Diffuser: the dark lower mass, with three vertical fins — and a
+  // near-black valance lip along its bottom edge, the darkest band on
+  // the rig, so the rear stacks dark / mid / light like a real car's.
   ctx.fillStyle = dark;
   ctx.beginPath();
   ctx.moveTo(-w * 0.5, h * 0.14);
   ctx.lineTo(w * 0.5, h * 0.14);
+  ctx.lineTo(w * 0.53, h * 0.4);
+  ctx.lineTo(-w * 0.53, h * 0.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = shade(darkN, 0.45);
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.518, h * 0.31);
+  ctx.lineTo(w * 0.518, h * 0.31);
   ctx.lineTo(w * 0.53, h * 0.4);
   ctx.lineTo(-w * 0.53, h * 0.4);
   ctx.closePath();
@@ -640,7 +748,9 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.fillRect(-w * 0.015, h * 0.17, w * 0.03, h * 0.2);
   ctx.fillRect(w * 0.18, h * 0.17, w * 0.03, h * 0.2);
   // Body: low wedge in the livery colour — narrower deck flaring to a
-  // wide base, so the rear reads with shoulders, not as a slab.
+  // wide base, so the rear reads with shoulders, not as a slab. The
+  // mid-tone silhouette is only the ground: the deck lid, the flanks
+  // and the panel seam are laid over it as their own flat masses.
   ctx.fillStyle = main;
   ctx.beginPath();
   ctx.moveTo(-w * 0.5, h * 0.16);
@@ -651,8 +761,9 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.lineTo(w * 0.5, h * 0.16);
   ctx.closePath();
   ctx.fill();
-  // The deck catches the light: one flat brighter mass across the top.
-  ctx.fillStyle = shade(main, 1.13);
+  // Deck lid: the top band in a lighter tone of the livery — the flat
+  // surface that catches the sky, edged by a seam line at its base.
+  ctx.fillStyle = shade(main, 1.28);
   ctx.beginPath();
   ctx.moveTo(-w * 0.44, -h * 0.16);
   ctx.lineTo(-w * 0.33, -h * 0.34);
@@ -660,16 +771,32 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.lineTo(w * 0.44, -h * 0.16);
   ctx.closePath();
   ctx.fill();
-  // Right flank in shade — the three-quarter cue, kept subtle.
-  ctx.fillStyle = 'rgba(20,12,8,0.2)';
+  ctx.fillStyle = shade(main, 0.72);
+  ctx.fillRect(-w * 0.44, -h * 0.165, w * 0.88, h * 0.022);
+  // Side flanks: the rear's outer masses, turned away from the viewer
+  // so they fall into shade — the left (the light's side) less deep
+  // than the right. With the lit deck above and the mid panel between
+  // them, the rear reads three-quarter, not flat.
+  ctx.fillStyle = shade(main, 0.82);
   ctx.beginPath();
-  ctx.moveTo(w * 0.1, -h * 0.34);
-  ctx.lineTo(w * 0.33, -h * 0.34);
-  ctx.lineTo(w * 0.44, -h * 0.16);
-  ctx.lineTo(w * 0.5, h * 0.16);
-  ctx.lineTo(w * 0.18, h * 0.16);
+  ctx.moveTo(-w * 0.44, -h * 0.14);
+  ctx.lineTo(-w * 0.5, h * 0.16);
+  ctx.lineTo(-w * 0.35, h * 0.16);
+  ctx.lineTo(-w * 0.27, -h * 0.14);
   ctx.closePath();
   ctx.fill();
+  ctx.fillStyle = shade(main, 0.56);
+  ctx.beginPath();
+  ctx.moveTo(w * 0.44, -h * 0.14);
+  ctx.lineTo(w * 0.5, h * 0.16);
+  ctx.lineTo(w * 0.35, h * 0.16);
+  ctx.lineTo(w * 0.27, -h * 0.14);
+  ctx.closePath();
+  ctx.fill();
+  // Rear panel seam: a dark line of the livery across the panel, just
+  // above the light bar — the join a real rear is built from.
+  ctx.fillStyle = shade(main, 0.68);
+  ctx.fillRect(-w * 0.35, -h * 0.1, w * 0.7, h * 0.026);
   // Wheel-arch trim: a dark lip over each wheel, against the body.
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.fillRect(-w * 0.55, -h * 0.01, w * 0.21, h * 0.07);
@@ -694,13 +821,25 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
   ctx.lineTo(-w * 0.24, -h * 0.44);
   ctx.closePath();
   ctx.fill();
-  // Rear wing with endplates, on two pylons off the deck.
+  // Rear wing with thickness, on two pylons off the deck: a lit top
+  // plane that recedes to a narrower front edge, the dark front face
+  // under it, and endplates that cap the plane and drop beside it —
+  // a solid you could walk around, not a bar floating over the deck.
   ctx.fillStyle = dark;
-  ctx.fillRect(-w * 0.40, -h * 0.5, w * 0.07, h * 0.18);
-  ctx.fillRect(w * 0.33, -h * 0.5, w * 0.07, h * 0.18);
-  ctx.fillRect(-w * 0.49, -h * 0.52, w * 0.98, h * 0.11);
-  ctx.fillRect(-w * 0.52, -h * 0.58, w * 0.05, h * 0.26);
-  ctx.fillRect(w * 0.47, -h * 0.58, w * 0.05, h * 0.26);
+  ctx.fillRect(-w * 0.40, -h * 0.5, w * 0.07, h * 0.2);
+  ctx.fillRect(w * 0.33, -h * 0.5, w * 0.07, h * 0.2);
+  ctx.fillStyle = shade(darkN, 1.85);
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.49, -h * 0.575);
+  ctx.lineTo(w * 0.49, -h * 0.575);
+  ctx.lineTo(w * 0.455, -h * 0.505);
+  ctx.lineTo(-w * 0.455, -h * 0.505);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = dark;
+  ctx.fillRect(-w * 0.455, -h * 0.505, w * 0.91, h * 0.055);
+  ctx.fillRect(-w * 0.52, -h * 0.615, w * 0.05, h * 0.215);
+  ctx.fillRect(w * 0.47, -h * 0.615, w * 0.05, h * 0.215);
   // Livery stripe down the deck, stopping at the light bar.
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.fillRect(-w * 0.05, -h * 0.34, w * 0.1, h * 0.3);

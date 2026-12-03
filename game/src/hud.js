@@ -88,8 +88,20 @@ export function drawSpeed(ctx, race, width, height, lift) {
   text(ctx, `${kmh(p.speed)}`, x + 16, y + 34, 52, CREAM, 'left', true);
   text(ctx, 'KM/H', x + w - 16, y + 30, 16, PALE, 'right', true);
   const feed = gravityFeedPercent(race.track.segments[Math.floor(p.z / 25) % race.track.segments.length].slope);
-  text(ctx, `GRAVITY FEED +${feed}%`, x + 16, y + 72, 15, TEAL_L, 'left', true);
-  text(ctx, `HEAT ${Math.round(p.heat)}°`, x + w - 16, y + 72, 15, p.heat > HEAT_RED ? RED_L : PALE, 'right', true);
+  // The feed and heat share one row, left and right. Their widths grow
+  // with the values (+24% and 800° are the longest the game can print),
+  // so the row's size is fitted by measure: the largest size at which
+  // both strings fit with a real gap between them — never a collision.
+  const feedStr = `GRAVITY FEED +${feed}%`;
+  const heatStr = `HEAT ${Math.round(p.heat)}°`;
+  let rowSize = 15;
+  while (rowSize > 11) {
+    ctx.font = `bold ${rowSize}px Arial, sans-serif`;
+    if (ctx.measureText(feedStr).width + ctx.measureText(heatStr).width + 14 <= w - 32) break;
+    rowSize--;
+  }
+  text(ctx, feedStr, x + 16, y + 72, rowSize, TEAL_L, 'left', true);
+  text(ctx, heatStr, x + w - 16, y + 72, rowSize, p.heat > HEAT_RED ? RED_L : PALE, 'right', true);
 }
 
 export function drawHeatBar(ctx, race, width, height, lift) {
