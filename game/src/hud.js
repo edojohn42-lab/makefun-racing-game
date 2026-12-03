@@ -178,38 +178,46 @@ export function drawEventBanner(ctx, race, width) {
   text(ctx, ev.answer, x + w / 2, y + 31, 12, ev.id === 'shadow' ? GOLD : TEAL_L, 'center', true);
 }
 
-// The creed plate: the game's whole difference in one glance, printed
-// from live state. There is no engine and nothing to burn for boost —
-// gravity feeds the speed (the same number the speed plate prints), and
-// brake heat is only ever a threat with one answer: vent, or fade.
+// The creed: the game's whole difference in one glance, printed from
+// live state. There is no engine and nothing to burn for boost —
+// gravity feeds the speed (the same number the speed plate prints),
+// and brake heat is only ever a threat with one answer: vent, or
+// fade. Its grammar is the reference cover's: the headline stands
+// BARE on the sky — heavy condensed caps, cream, a thick dark
+// outline, no plate under it — and the threat rides a solid red
+// pill, the way his event lines ride theirs.
 export function drawCreedPlate(ctx, race, width) {
   const p = race.player;
   const seg = race.track.segments[Math.floor(p.z / 25) % race.track.segments.length];
   const feed = gravityFeedPercent(seg.slope);
-  const w = 640;
-  const h = 58;
-  const x = width / 2 - w / 2;
-  const y = 64;
-  plate(ctx, x, y, w, h);
-  // The headline: heavy condensed caps with a thick dark outline — the
-  // largest words on the frame after the speed numeral.
+  const cx = width / 2;
+  // The headline, bare: the largest words on the frame after the
+  // speed numeral, outlined so they read over sky and ridge alike.
   const headline = `NO ENGINE — GRAVITY FEED +${feed}%`;
-  ctx.font = `bold 23px 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif`;
+  ctx.font = `bold 34px 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 7;
   ctx.lineJoin = 'round';
   ctx.strokeStyle = INK;
-  ctx.strokeText(headline, x + w / 2, y + 19);
+  ctx.strokeText(headline, cx, 86);
   ctx.fillStyle = CREAM;
-  ctx.fillText(headline, x + w / 2, y + 19);
-  // The threat, on a danger pill: solid dark red, cream words.
+  ctx.fillText(headline, cx, 86);
+  // The threat, on a danger pill: solid dark red, cream words,
+  // rounded ends — a pill, not a plate.
   const threat = 'BRAKE HEAT IS THE THREAT — VENT [Q] OR THE DISCS FADE';
-  ctx.font = `bold 13px Arial, sans-serif`;
+  ctx.font = `bold 14px Arial, sans-serif`;
   const tw = ctx.measureText(threat).width;
+  const pillW = tw + 30;
+  const pillH = 25;
+  const pillY = 108;
   ctx.fillStyle = DANGER;
-  ctx.fillRect(x + w / 2 - tw / 2 - 10, y + 33, tw + 20, 19);
-  text(ctx, threat, x + w / 2, y + 43, 13, CREAM, 'center', true);
+  ctx.beginPath();
+  ctx.arc(cx - pillW / 2 + pillH / 2, pillY + pillH / 2, pillH / 2, 0, Math.PI * 2);
+  ctx.arc(cx + pillW / 2 - pillH / 2, pillY + pillH / 2, pillH / 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(cx - pillW / 2 + pillH / 2, pillY, pillW - pillH, pillH);
+  text(ctx, threat, cx, pillY + pillH / 2 + 1, 14, CREAM, 'center', true);
 }
 
 export function drawFloaters(ctx, race, width, height) {

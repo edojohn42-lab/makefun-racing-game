@@ -264,6 +264,23 @@ export function drawRoad(ctx, race, width, height, view) {
     ctx.lineTo(p2.x - p2.w, p2.y);
     ctx.closePath();
     ctx.fill();
+    // Large tonal patches on the asphalt: three-segment blocks of
+    // slightly lighter or darker tarmac, from the same deterministic
+    // hash family as the dash wear — resurfacing history, not a
+    // stencil. Decoration only; it prints nothing and fakes no data.
+    if (!(fog && n > 30)) {
+      const tone = hash01(Math.floor(segIdx / 3) * 17 + 5);
+      if (tone > 0.66 || tone < 0.33) {
+        ctx.fillStyle = tone > 0.66 ? 'rgba(255,250,235,0.055)' : 'rgba(10,8,6,0.05)';
+        ctx.beginPath();
+        ctx.moveTo(p1.x - p1.w, p1.y);
+        ctx.lineTo(p1.x + p1.w, p1.y);
+        ctx.lineTo(p2.x + p2.w, p2.y);
+        ctx.lineTo(p2.x - p2.w, p2.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
     // Rumble strips on the edges: red/white on sharp corners AND on
     // their entries — the last 100 m of run-in (toCorner 1-4, the same
     // furniture data the distance boards read) wears the warning
@@ -408,6 +425,46 @@ export function drawRoad(ctx, race, width, height, view) {
         }
       }
     }
+    // Marshal tower: 150 m before a corner start (toCorner 6), on
+    // the verge opposite the distance boards — a scaffold tower with
+    // a platform board printing the real metres left to the corner,
+    // the same number the boards count down from. Where a marshal
+    // actually stands at a hillclimb: close enough to see the entry,
+    // far enough to warn about it.
+    if (toCorner === 6 && Math.abs(seg.curve) < 4 && n <= 48 && !(fog && n > 30)
+      && !(portalNear && n > portalN)) {
+      const fw = Math.min(p1.w, 520);
+      const tSide = furn.cornerCurve[segIdx] > 0 ? 1 : -1;
+      const tx = p1.x + tSide * p1.w * 1.18;
+      const tw = Math.max(12, Math.min(150, fw * 0.42, p1.w * 0.11));
+      const th = tw * 1.9;
+      const bh = tw * 0.52;
+      if (tx > -80 && tx < width + 80 && p1.y > 0 && p1.y < height + 40) {
+        const legW = Math.max(2, tw * 0.07);
+        ctx.fillStyle = '#2c2620';
+        ctx.fillRect(tx - tw * 0.32, p1.y - th + bh, legW, th - bh);
+        ctx.fillRect(tx + tw * 0.32 - legW, p1.y - th + bh, legW, th - bh);
+        ctx.fillRect(tx - tw * 0.32, p1.y - th * 0.45, tw * 0.64, legW);
+        // The platform board, printing the metres to the corner.
+        ctx.fillStyle = '#1d2735';
+        ctx.fillRect(tx - tw / 2, p1.y - th, tw, bh);
+        ctx.strokeStyle = '#d9a441';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(tx - tw / 2, p1.y - th, tw, bh);
+        if (bh >= 13) {
+          ctx.fillStyle = '#f5efdd';
+          ctx.font = `bold ${Math.round(bh * 0.62)}px 'Arial Narrow', Arial, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(toCorner * SEGMENT_LENGTH), tx, p1.y - th + bh / 2 + 1);
+        }
+        // A pitched roof over the platform.
+        ctx.fillStyle = '#3a2e22';
+        quad(ctx,
+          tx - tw * 0.58, p1.y - th, tx + tw * 0.58, p1.y - th,
+          tx + tw * 0.38, p1.y - th - tw * 0.2, tx - tw * 0.38, p1.y - th - tw * 0.2);
+      }
+    }
     // Roadside trees on gentle stretches.
     if (Math.abs(seg.curve) < 2 && hash01(baseIndex + n + 5000) > 0.72) {
       const side = hash01(baseIndex + n + 9000) > 0.5 ? -1 : 1;
@@ -476,6 +533,68 @@ export function drawRoad(ctx, race, width, height, view) {
       ctx.fillRect(p2.x + oh * 0.42 - lw / 2, top + portalH * 0.26, lw * 0.8, lw * 1.3);
       ctx.fillRect(p2.x - lw / 2, top + portalH * 0.2, lw * 0.7, lw * 1.1);
     }
+    // Marshal hut at the corner itself: a stone hut on the corner's
+    // exposed side, where the cliff shoulder runs — the building a
+    // mountain pass actually keeps at its hairpins. Its board prints
+    // the corner's own name from the section data.
+    if (furn.cornerStart[segIdx] && n <= 48 && !(fog && n > 30)
+      && !(portalNear && n > portalN)) {
+      const fw = Math.min(p1.w, 520);
+      const hSide = seg.curve > 0 ? -1 : 1;
+      const hx = p1.x + hSide * p1.w * 1.22;
+      const hw = Math.max(12, Math.min(170, fw * 0.5, p1.w * 0.13));
+      const hh = hw * 0.8;
+      if (hx > -100 && hx < width + 100 && p1.y > 0 && p1.y < height + 40) {
+        // Stone body in the descent's own rock, two flat bands.
+        ctx.fillStyle = shade(track.descent.rock, 1.02);
+        ctx.fillRect(hx - hw / 2, p1.y - hh * 0.66, hw, hh * 0.33);
+        ctx.fillStyle = shade(track.descent.rock, 0.85);
+        ctx.fillRect(hx - hw / 2, p1.y - hh * 0.33, hw, hh * 0.33);
+        // Pitched roof.
+        ctx.fillStyle = '#3a2e22';
+        quad(ctx,
+          hx - hw * 0.58, p1.y - hh * 0.66, hx + hw * 0.58, p1.y - hh * 0.66,
+          hx + hw * 0.34, p1.y - hh, hx - hw * 0.34, p1.y - hh);
+        // A lit window slit and a dark door, when the hut is big
+        // enough for them to read.
+        if (hw >= 26) {
+          ctx.fillStyle = '#ffd9a0';
+          ctx.fillRect(hx + hw * 0.16, p1.y - hh * 0.48, hw * 0.15, hh * 0.18);
+        }
+        if (hw >= 40) {
+          ctx.fillStyle = '#241c14';
+          ctx.fillRect(hx - hw * 0.38, p1.y - hh * 0.34, hw * 0.18, hh * 0.34);
+        }
+        // The board on its face, printing the corner's name.
+        if (hw >= 55) {
+          const bw2 = hw * 0.92;
+          const bh2 = hh * 0.26;
+          ctx.fillStyle = '#1d2735';
+          ctx.fillRect(hx - bw2 / 2, p1.y - hh * 0.64, bw2, bh2);
+          ctx.strokeStyle = '#d9a441';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(hx - bw2 / 2, p1.y - hh * 0.64, bw2, bh2);
+          const name = furn.cornerName[segIdx];
+          let fs = Math.round(bh2 * 0.52);
+          ctx.font = `bold ${fs}px 'Arial Narrow', Arial, sans-serif`;
+          while (fs > 6 && ctx.measureText(name).width > bw2 * 0.9) {
+            fs -= 1;
+            ctx.font = `bold ${fs}px 'Arial Narrow', Arial, sans-serif`;
+          }
+          ctx.fillStyle = '#f5efdd';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(name, hx, p1.y - hh * 0.64 + bh2 / 2 + 1);
+        }
+      }
+    }
+    // (No over-road gantry at corner starts: with DRAW_DISTANCE
+    // beyond the lap length, a corner strip returns on the next lap
+    // at a folded projection whose ribbon is not the ribbon under
+    // the posts — the gantry floated over the mountains as a
+    // billboard. Corners announce themselves from the roadside
+    // instead: boards, the banner, the tower and the hut, all
+    // anchored to their strip's own edge like the boards are.)
     // Start gantry over the lap line (segment 0), with the descent's
     // name on the banner and light pods printing the race's real
     // light state — only when both posts land on screen.
@@ -640,14 +759,25 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-// A gravity rig from behind, three-quarter shade. The rear is built like
-// a car's, in layers: wheels with arches and the brake discs glowing
-// INSIDE them (small, seated at the wheel centres — never balloons on
-// the body), a finned diffuser below, a two-tone deck above, a canopy
-// humped left, a rear wing, one continuous tail-light BAR, and the
-// number on a roundel. Speed cues come from real state: dust at the
-// wheels when the rig runs wide or drifts, smoke off the rear corners
-// when the discs cook (opts.smoke, or heat alone past 560).
+// A gravity rig in rear THREE-QUARTER: a small parametric polygon
+// model, not a shaded elevation. The camera sits behind the rig and
+// to its right, slightly above, so the sprite is built from planes
+// that genuinely recede: every front point is its rear counterpart
+// plus the vanishing offset P (up and to the left, toward where the
+// road itself converges). The rear face carries the light bar and the
+// roundel; the right flank runs forward from the rear's right edge to
+// its own front edge (lit — the sun stands on that side of the
+// mountain); a thin far sliver turns away on the left (shaded); the
+// deck is a lit top plane; the canopy sits offset toward the far
+// side; the wheels are ellipses — the near wheel full-size and low,
+// the far wheel smaller and raised on its own ground line; the wing
+// stands in perspective, its near endplate taller than the far one.
+// Per-livery colours throughout, one model for hero, rivals and
+// garage. Speed cues come from real state: dust at the wheels when
+// the rig runs wide or drifts, smoke off the rear corners when the
+// discs cook (opts.smoke, or heat alone past 560), and the brake
+// discs glowing inside the wheels — small, seated at the wheel
+// centres, never balloons on the body.
 export function drawRig(ctx, x, y, scale, rig, opts) {
   const w = 190 * scale;
   const h = 105 * scale;
@@ -660,218 +790,214 @@ export function drawRig(ctx, x, y, scale, rig, opts) {
     ? `#${dark[1]}${dark[1]}${dark[2]}${dark[2]}${dark[3]}${dark[3]}` : dark;
   const glow = Math.min(1, Math.max(0, (heat - 300) / 500) + (braking ? 0.3 : 0));
   const puff = hash01(hashStr(String(opts.number || '1')));
+  // The vanishing offset: where a point at the rig's front lands,
+  // relative to its twin at the rear. Every receding plane below is
+  // built from it, so the whole sprite agrees on one perspective.
+  const PX = -0.16;
+  const PY = -0.13;
+  // The model's corners (fractions of w and h; y down). Rear face:
+  // A far-bottom, B near-bottom (the closest point of the rig —
+  // lowest and widest), C near-top, F far-top. D and E are C and F
+  // carried forward by P (the deck's front edge); G is B carried
+  // forward (the flank's front-bottom corner).
+  const A = [-0.52, 0.40];
+  const B = [0.50, 0.46];
+  const C = [0.40, -0.15];
+  const F = [-0.38, -0.23];
+  const D = [C[0] + PX, C[1] + PY];
+  const E = [F[0] + PX, F[1] + PY];
+  const G = [B[0] + PX * 0.92, B[1] + PY * 0.92];
+  const face = (pts, fill) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0] * w, pts[0][1] * h);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * w, pts[i][1] * h);
+    ctx.closePath();
+    ctx.fill();
+  };
   ctx.save();
   ctx.translate(x, y);
   // Heat under-glow on the road when the discs are cooking.
   if (glow > 0.45) {
     ctx.fillStyle = `rgba(255,90,20,${0.22 * glow})`;
     ctx.beginPath();
-    ctx.ellipse(0, h * 0.44, w * 0.42, h * 0.07, 0, 0, Math.PI * 2);
+    ctx.ellipse(w * 0.02, h * 0.44, w * 0.44, h * 0.07, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Ground shadow.
+  // Ground shadow, thrown a touch toward the far side.
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath();
-  ctx.ellipse(0, h * 0.42, w * 0.54, h * 0.09, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, h * 0.44, w * 0.56, h * 0.08, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Smoke: flat puffs rising off the rear corners while the discs cook.
-  // Drawn before the body so the body overlaps their feet.
+  // Smoke: flat puffs rising off the rear wheel tops while the discs
+  // cook. Drawn before the body so the body overlaps their feet.
   if (opts.smoke || heat > 560) {
     const sa = 0.13 + 0.13 * Math.min(1, (heat - 420) / 380);
     ctx.fillStyle = `rgba(233,227,219,${sa})`;
     ctx.beginPath();
-    ctx.ellipse(-w * (0.5 + puff * 0.03), -h * 0.3, w * 0.045, h * 0.075, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * (0.5 + puff * 0.02), -h * 0.28, w * 0.038, h * 0.065, 0, 0, Math.PI * 2);
+    ctx.ellipse(-w * (0.5 + puff * 0.03), -h * 0.02, w * 0.045, h * 0.075, 0, 0, Math.PI * 2);
+    ctx.ellipse(w * (0.49 + puff * 0.02), h * 0.02, w * 0.038, h * 0.065, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = `rgba(233,227,219,${sa * 0.55})`;
     ctx.beginPath();
-    ctx.ellipse(-w * (0.54 + puff * 0.04), -h * 0.52, w * 0.06, h * 0.1, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * (0.54 + puff * 0.03), -h * 0.49, w * 0.05, h * 0.09, 0, 0, Math.PI * 2);
+    ctx.ellipse(-w * (0.54 + puff * 0.04), -h * 0.2, w * 0.06, h * 0.1, 0, 0, Math.PI * 2);
+    ctx.ellipse(w * (0.53 + puff * 0.03), -h * 0.16, w * 0.05, h * 0.09, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   // Dust kicked up at the wheels (off-road or drifting, from state).
   if (opts.dust) {
     ctx.fillStyle = 'rgba(216,201,170,0.5)';
     ctx.beginPath();
-    ctx.ellipse(-w * 0.5, h * 0.43, w * (0.09 + puff * 0.04), h * 0.05, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * 0.5, h * 0.43, w * (0.08 + puff * 0.03), h * 0.045, 0, 0, Math.PI * 2);
+    ctx.ellipse(-w * 0.5, h * 0.44, w * (0.09 + puff * 0.04), h * 0.05, 0, 0, Math.PI * 2);
+    ctx.ellipse(w * 0.48, h * 0.48, w * (0.08 + puff * 0.03), h * 0.045, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = 'rgba(216,201,170,0.3)';
     ctx.beginPath();
-    ctx.ellipse(0, h * 0.46, w * 0.17, h * 0.04, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, h * 0.47, w * 0.17, h * 0.04, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Wheels: rounded slabs at the corners, pale sidewall line outside.
-  ctx.fillStyle = '#1b1917';
-  roundRectPath(ctx, -w * 0.535, h * 0.05, w * 0.17, h * 0.38, w * 0.028);
-  ctx.fill();
-  roundRectPath(ctx, w * 0.365, h * 0.05, w * 0.17, h * 0.38, w * 0.028);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(240,235,220,0.16)';
-  ctx.fillRect(-w * 0.535, h * 0.09, w * 0.014, h * 0.3);
-  ctx.fillRect(w * 0.521, h * 0.09, w * 0.014, h * 0.3);
-  // Brake discs: a steel face at each wheel centre, glowing with heat.
-  // Small and seated — the glow lives inside the wheel, not on the body.
-  for (const sx of [-1, 1]) {
-    ctx.fillStyle = '#3a3733';
-    ctx.beginPath();
-    ctx.arc(sx * w * 0.45, h * 0.24, w * 0.046, 0, Math.PI * 2);
-    ctx.fill();
-    if (glow > 0.05) {
-      ctx.fillStyle = `rgba(255,${Math.round(150 - glow * 70)},20,${0.3 + 0.7 * glow})`;
-      ctx.beginPath();
-      ctx.arc(sx * w * 0.45, h * 0.24, w * 0.046 * (1 + glow * 0.3), 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  // Diffuser: the dark lower mass, with three vertical fins — and a
-  // near-black valance lip along its bottom edge, the darkest band on
-  // the rig, so the rear stacks dark / mid / light like a real car's.
-  ctx.fillStyle = dark;
+  // The front wheel, a dark sliver tucked at the flank's front-bottom
+  // corner — drawn before the body, so the flank covers its top and
+  // only its foot stays visible.
+  ctx.fillStyle = '#14120f';
   ctx.beginPath();
-  ctx.moveTo(-w * 0.5, h * 0.14);
-  ctx.lineTo(w * 0.5, h * 0.14);
-  ctx.lineTo(w * 0.53, h * 0.4);
-  ctx.lineTo(-w * 0.53, h * 0.4);
-  ctx.closePath();
+  ctx.ellipse(w * 0.335, h * 0.315, w * 0.045, h * 0.1, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = shade(darkN, 0.45);
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.518, h * 0.31);
-  ctx.lineTo(w * 0.518, h * 0.31);
-  ctx.lineTo(w * 0.53, h * 0.4);
-  ctx.lineTo(-w * 0.53, h * 0.4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.fillRect(-w * 0.21, h * 0.17, w * 0.03, h * 0.2);
-  ctx.fillRect(-w * 0.015, h * 0.17, w * 0.03, h * 0.2);
-  ctx.fillRect(w * 0.18, h * 0.17, w * 0.03, h * 0.2);
-  // Body: low wedge in the livery colour — narrower deck flaring to a
-  // wide base, so the rear reads with shoulders, not as a slab. The
-  // mid-tone silhouette is only the ground: the deck lid, the flanks
-  // and the panel seam are laid over it as their own flat masses.
-  ctx.fillStyle = main;
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.5, h * 0.16);
-  ctx.lineTo(-w * 0.44, -h * 0.16);
-  ctx.lineTo(-w * 0.33, -h * 0.34);
-  ctx.lineTo(w * 0.33, -h * 0.34);
-  ctx.lineTo(w * 0.44, -h * 0.16);
-  ctx.lineTo(w * 0.5, h * 0.16);
-  ctx.closePath();
-  ctx.fill();
-  // Deck lid: the top band in a lighter tone of the livery — the flat
-  // surface that catches the sky, edged by a seam line at its base.
-  ctx.fillStyle = shade(main, 1.28);
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.44, -h * 0.16);
-  ctx.lineTo(-w * 0.33, -h * 0.34);
-  ctx.lineTo(w * 0.33, -h * 0.34);
-  ctx.lineTo(w * 0.44, -h * 0.16);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = shade(main, 0.72);
-  ctx.fillRect(-w * 0.44, -h * 0.165, w * 0.88, h * 0.022);
-  // Side flanks: the rear's outer masses, turned away from the viewer
-  // so they fall into shade — the left (the light's side) less deep
-  // than the right. With the lit deck above and the mid panel between
-  // them, the rear reads three-quarter, not flat.
-  ctx.fillStyle = shade(main, 0.82);
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.44, -h * 0.14);
-  ctx.lineTo(-w * 0.5, h * 0.16);
-  ctx.lineTo(-w * 0.35, h * 0.16);
-  ctx.lineTo(-w * 0.27, -h * 0.14);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = shade(main, 0.56);
-  ctx.beginPath();
-  ctx.moveTo(w * 0.44, -h * 0.14);
-  ctx.lineTo(w * 0.5, h * 0.16);
-  ctx.lineTo(w * 0.35, h * 0.16);
-  ctx.lineTo(w * 0.27, -h * 0.14);
-  ctx.closePath();
-  ctx.fill();
+  // The far sliver: the rig's left side turning away from the light —
+  // a thin shaded wedge between the deck's front edge and the rear's
+  // far edge. Drawn first of the body faces; the rear face and the
+  // deck will overlap its inner strip.
+  face([A, F, E, [-0.60, 0.26]], shade(main, 0.5));
+  // The right flank: the side the camera stands on, running forward
+  // from the rear's right edge (C–B) to its own front edge (D–G).
+  // Lit — the sun stands on this side of the mountain.
+  face([C, D, G, B], shade(main, 1.14));
+  // A vent slit cut into the flank, slanting with the perspective —
+  // the rig breathes through the side the camera can see.
+  face([[0.375, -0.03], [0.26, -0.135], [0.275, -0.06], [0.385, 0.035]], 'rgba(0,0,0,0.35)');
+  // The flank's front seam: a shade line where the side turns away.
+  face([[0.225, -0.27], [0.245, -0.262], [0.36, 0.332], [0.34, 0.325]], shade(main, 0.55));
+  // The rear face: the plane the light bar and the roundel live on.
+  face([A, B, C, F], shade(main, 0.92));
+  // The rear's far strip falls into shade — the face turns away at
+  // its left edge, toward the sliver.
+  face([A, [-0.28, 0.415], [-0.20, -0.205], F], shade(main, 0.72));
   // Rear panel seam: a dark line of the livery across the panel, just
-  // above the light bar — the join a real rear is built from.
-  ctx.fillStyle = shade(main, 0.68);
-  ctx.fillRect(-w * 0.35, -h * 0.1, w * 0.7, h * 0.026);
-  // Wheel-arch trim: a dark lip over each wheel, against the body.
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.fillRect(-w * 0.55, -h * 0.01, w * 0.21, h * 0.07);
-  ctx.fillRect(w * 0.34, -h * 0.01, w * 0.21, h * 0.07);
-  // Canopy: a dark hump offset left of centre, pale rim light on its
-  // left edge and a glass glint — the driver sits here.
-  ctx.fillStyle = dark;
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.30, -h * 0.32);
-  ctx.lineTo(-w * 0.25, -h * 0.56);
-  ctx.lineTo(w * 0.03, -h * 0.56);
-  ctx.lineTo(w * 0.10, -h * 0.32);
-  ctx.closePath();
-  ctx.fill();
+  // above the light bar, following the face's own tilt — the join a
+  // real rear is built from.
+  face([[-0.36, -0.075], [0.37, -0.032], [0.37, -0.007], [-0.36, -0.05]], shade(main, 0.68));
+  // The deck: the lit top plane, running from the rear's top edge
+  // (F–C) forward to the front edge (E–D) — the surface that catches
+  // the sky, and the plane the whole three-quarter read hangs on.
+  face([F, C, D, E], shade(main, 1.3));
+  // Its seam at the rear edge, where the deck folds into the face.
+  face([F, C, [C[0] + 0.004, C[1] + 0.024], [F[0] + 0.004, F[1] + 0.024]], shade(main, 0.72));
+  // Livery stripe: a parallelogram down the deck, following P, that
+  // folds over the rear edge and runs down the face to the light bar.
+  face([[-0.05, -0.222], [0.05, -0.207], [0.05 + PX, -0.207 + PY], [-0.05 + PX, -0.222 + PY]], 'rgba(255,255,255,0.85)');
+  face([[-0.05, -0.22], [0.05, -0.205], [0.055, -0.045], [-0.045, -0.06]], 'rgba(255,255,255,0.85)');
+  // Canopy: a dark hump offset toward the FAR side of the deck — the
+  // driver sits off-centre, as a three-quarter view reveals. A glass
+  // front face and a lighter top face, with a pale rim on the edge
+  // that catches the light.
+  face([[-0.36, -0.235], [0.0, -0.205], [-0.08, -0.315], [-0.42, -0.345]], dark);
+  face([[-0.42, -0.345], [-0.08, -0.315], [-0.15, -0.375], [-0.47, -0.40]], shade(darkN, 1.6));
+  face([[-0.40, -0.35], [-0.16, -0.325], [-0.20, -0.365], [-0.44, -0.385]], 'rgba(190,225,245,0.45)');
   ctx.fillStyle = 'rgba(255,246,220,0.75)';
-  ctx.fillRect(-w * 0.255, -h * 0.555, w * 0.035, h * 0.16);
-  ctx.fillStyle = 'rgba(190,225,245,0.45)';
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.22, -h * 0.54);
-  ctx.lineTo(-w * 0.08, -h * 0.54);
-  ctx.lineTo(-w * 0.13, -h * 0.44);
-  ctx.lineTo(-w * 0.24, -h * 0.44);
-  ctx.closePath();
-  ctx.fill();
-  // Rear wing with thickness, on two pylons off the deck: a lit top
-  // plane that recedes to a narrower front edge, the dark front face
-  // under it, and endplates that cap the plane and drop beside it —
-  // a solid you could walk around, not a bar floating over the deck.
-  ctx.fillStyle = dark;
-  ctx.fillRect(-w * 0.40, -h * 0.5, w * 0.07, h * 0.2);
-  ctx.fillRect(w * 0.33, -h * 0.5, w * 0.07, h * 0.2);
-  ctx.fillStyle = shade(darkN, 1.85);
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.49, -h * 0.575);
-  ctx.lineTo(w * 0.49, -h * 0.575);
-  ctx.lineTo(w * 0.455, -h * 0.505);
-  ctx.lineTo(-w * 0.455, -h * 0.505);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = dark;
-  ctx.fillRect(-w * 0.455, -h * 0.505, w * 0.91, h * 0.055);
-  ctx.fillRect(-w * 0.52, -h * 0.615, w * 0.05, h * 0.215);
-  ctx.fillRect(w * 0.47, -h * 0.615, w * 0.05, h * 0.215);
-  // Livery stripe down the deck, stopping at the light bar.
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.fillRect(-w * 0.05, -h * 0.34, w * 0.1, h * 0.3);
-  // Tail-light BAR: one continuous lens across the rear on a dark-red
-  // backing — a bar, not two blocks. It flares while braking.
-  if (braking) {
-    ctx.fillStyle = 'rgba(255,64,32,0.3)';
-    ctx.fillRect(-w * 0.47, -h * 0.065, w * 0.94, h * 0.155);
+  ctx.fillRect(-w * 0.425, -h * 0.395, w * 0.03, h * 0.1);
+  // Wing pylons off the deck's rear edge.
+  face([[-0.30, -0.225], [-0.22, -0.218], [-0.24, -0.44], [-0.32, -0.445]], dark);
+  face([[0.22, -0.20], [0.30, -0.195], [0.30, -0.415], [0.22, -0.42]], dark);
+  // The rear wing in perspective: its rear edge runs from the far
+  // end (high, W1) to the near end (lower, W2); the front edge is the
+  // rear edge carried forward by P. The near endplate stands taller
+  // than the far one — the wing is a solid you could walk around.
+  const W1 = [-0.55, -0.50];
+  const W2 = [0.53, -0.43];
+  const W3 = [W2[0] + PX * 0.85, W2[1] + PY * 0.85];
+  const W4 = [W1[0] + PX * 0.85, W1[1] + PY * 0.85];
+  // Far endplate (smaller), behind the plane.
+  face([W1, W4, [W4[0], W4[1] + 0.11], [W1[0], W1[1] + 0.11]], dark);
+  // The lit top plane.
+  face([W1, W2, W3, W4], shade(darkN, 1.85));
+  // The dark front face under the rear edge — the wing's thickness.
+  face([W1, W2, [W2[0], W2[1] + 0.055], [W1[0], W1[1] + 0.055]], dark);
+  // Near endplate (taller), capping the near end.
+  face([W2, W3, [W3[0], W3[1] + 0.14], [W2[0], W2[1] + 0.14]], dark);
+  // Diffuser: the dark lower mass of the rear face, with three
+  // vertical fins that lean with the perspective, and a near-black
+  // valance lip along its bottom edge — the darkest band on the rig.
+  face([[-0.52, 0.40], [0.50, 0.46], [0.485, 0.26], [-0.495, 0.205]], dark);
+  face([[-0.52, 0.40], [0.50, 0.46], [0.497, 0.39], [-0.517, 0.33]], shade(darkN, 0.45));
+  for (const fx of [-0.30, -0.05, 0.20]) {
+    const fy = 0.40 + (fx + 0.52) * (0.06 / 1.02);
+    face([[fx, fy], [fx + 0.028, fy + 0.002], [fx - 0.002, fy - 0.17], [fx - 0.03, fy - 0.17]], 'rgba(0,0,0,0.3)');
   }
-  ctx.fillStyle = '#430d08';
-  ctx.fillRect(-w * 0.46, -h * 0.045, w * 0.92, h * 0.115);
-  ctx.fillStyle = braking ? '#ff7a52' : '#ff4a3c';
-  roundRectPath(ctx, -w * 0.44, -h * 0.02, w * 0.88, h * 0.065, h * 0.03);
+  // Wheels as ellipses in perspective, standing at the rear corners
+  // over the diffuser's ends: the near wheel full-size and low, its
+  // foot below the body's bottom edge and its shoulder out past the
+  // flank; the far wheel smaller and raised on the far ground line.
+  // Arch lips shadow their tops, so they sit IN the body, not on it.
+  ctx.fillStyle = '#1b1917';
+  ctx.beginPath();
+  ctx.ellipse(-w * 0.50, h * 0.26, w * 0.075, h * 0.155, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,190,160,0.8)';
-  ctx.fillRect(-w * 0.44, -h * 0.02, w * 0.88, h * 0.02);
-  ctx.fillStyle = '#430d08';
-  ctx.fillRect(-w * 0.02, -h * 0.02, w * 0.04, h * 0.065);
-  // Number roundel on the diffuser: dark ring, cream face.
+  ctx.beginPath();
+  ctx.ellipse(w * 0.47, h * 0.29, w * 0.095, h * 0.18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Brake discs: a steel face at each wheel centre, glowing with
+  // heat — the far disc smaller, like its wheel.
+  ctx.fillStyle = '#3a3733';
+  ctx.beginPath();
+  ctx.arc(-w * 0.50, h * 0.26, w * 0.032, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(w * 0.47, h * 0.29, w * 0.042, 0, Math.PI * 2);
+  ctx.fill();
+  if (glow > 0.05) {
+    ctx.fillStyle = `rgba(255,${Math.round(150 - glow * 70)},20,${0.3 + 0.7 * glow})`;
+    ctx.beginPath();
+    ctx.arc(-w * 0.50, h * 0.26, w * 0.032 * (1 + glow * 0.3), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(w * 0.47, h * 0.29, w * 0.042 * (1 + glow * 0.3), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // A pale sidewall line on the near wheel's outer face.
+  ctx.strokeStyle = 'rgba(240,235,220,0.16)';
+  ctx.lineWidth = Math.max(1, w * 0.008);
+  ctx.beginPath();
+  ctx.ellipse(w * 0.47, h * 0.29, w * 0.08, h * 0.155, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  // Arch lips: the body's shadow over each wheel's top.
+  face([[-0.575, 0.02], [-0.42, 0.05], [-0.42, 0.115], [-0.575, 0.085]], 'rgba(0,0,0,0.28)');
+  face([[0.36, 0.06], [0.565, 0.10], [0.565, 0.175], [0.36, 0.135]], 'rgba(0,0,0,0.28)');
+  // Tail-light BAR: one continuous lens across the rear face,
+  // following the face's tilt — its far end rides higher than its
+  // near end, like everything else on the turned rear. It flares
+  // while braking.
+  if (braking) {
+    face([[-0.45, -0.075], [0.39, -0.03], [0.39, 0.115], [-0.45, 0.065]], 'rgba(255,64,32,0.3)');
+  }
+  face([[-0.43, -0.05], [0.37, -0.008], [0.37, 0.09], [-0.43, 0.048]], '#430d08');
+  face([[-0.415, -0.028], [0.355, 0.012], [0.355, 0.068], [-0.415, 0.028]], braking ? '#ff7a52' : '#ff4a3c');
+  face([[-0.415, -0.028], [0.355, 0.012], [0.355, 0.03], [-0.415, -0.01]], 'rgba(255,190,160,0.8)');
+  face([[-0.035, -0.016], [0.005, -0.013], [0.005, 0.045], [-0.035, 0.042]], '#430d08');
+  // Number roundel on the diffuser: dark ring, cream face — drawn as
+  // a slight ellipse, squashed the way a decal sits on a turned rear.
   ctx.fillStyle = '#1c1a18';
   ctx.beginPath();
-  ctx.arc(0, h * 0.255, h * 0.125, 0, Math.PI * 2);
+  ctx.ellipse(-w * 0.10, h * 0.315, h * 0.115, h * 0.125, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#f5efdd';
   ctx.beginPath();
-  ctx.arc(0, h * 0.255, h * 0.105, 0, Math.PI * 2);
+  ctx.ellipse(-w * 0.10, h * 0.315, h * 0.096, h * 0.105, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#1c1a18';
   ctx.font = `bold ${Math.max(8, h * 0.17)}px Arial, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(opts.number || '1', 0, h * 0.26);
+  ctx.fillText(opts.number || '1', -w * 0.10, h * 0.32);
   ctx.restore();
 }
 
@@ -931,11 +1057,12 @@ export function drawRivals(ctx, race, width, height, cam) {
       smoke: r.heat > 520,
       dust: (r.offRoad || r.drifting) && r.speed > 15,
     });
-    // Name label just above the wing (the sprite's top is at −0.58h).
+    // Name label just above the wing (the three-quarter sprite's top
+    // — the wing's far front corner — is at −0.61h).
     const label = r.name || (r.def && r.def.name) || 'RIVAL';
     ctx.font = `bold ${Math.max(10, Math.round(15 * s))}px Arial, sans-serif`;
     const tw = ctx.measureText(label).width;
-    const labelY = screenY - 61 * s - 30;
+    const labelY = screenY - 64 * s - 30;
     ctx.fillStyle = 'rgba(20,16,12,0.85)';
     ctx.fillRect(screenX - tw / 2 - 6, labelY, tw + 12, 20);
     ctx.fillStyle = '#f5efdd';
