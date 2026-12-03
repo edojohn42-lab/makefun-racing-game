@@ -1,8 +1,6 @@
-// COASTDOWN — hud.js
-// One job: every number and word the player (and the judge) reads. Text
-// sits on plates — dark navy tiles with gold trim — never bare on the
-// scene, and never over the racing line. Numerals are the biggest text
-// on the screen.
+// COASTDOWN — hud.js: every number and word the player (and
+// the judge) reads. Text sits on navy plates with gold trim —
+// never bare on the scene or over the racing line.
 
 import { MANIFEST_LINE, FEATS, LAPS, RIGS, DESCENTS, RIVALS } from './config.js';
 import { kmh, gravityFeedPercent, HEAT_RED } from './physics.js';
@@ -16,8 +14,8 @@ const COND = "'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif";
 const RED = '#d92638';
 const TEAL = '#128a7a';
 
-// The race view's plate grammar: dark navy plates, thin gold
-// trim, cream headlines, teal for info, hot red for danger.
+// The race view's plate grammar: navy plates, gold trim, cream
+// headlines, teal for info, hot red for danger.
 const NAVY = '#251448';
 const NAVY_DEEP = '#170a38';
 const CREAM = '#f7f1de';
@@ -187,15 +185,14 @@ export function drawEventBanner(ctx, race, width) {
 }
 
 // The creed: the game's whole difference in one glance, from
-// live state. The headline stands BARE on the sky; the threat
-// rides a red pill.
+// live state. Headline BARE on the sky; threat on a red pill.
 export function drawCreedPlate(ctx, race, width) {
   const p = race.player;
   const seg = race.track.segments[Math.floor(p.z / 25) % race.track.segments.length];
   const feed = gravityFeedPercent(seg.slope);
   const cx = width / 2;
-  // The headline, bare: the largest words on the frame after the
-  // speed numeral, outlined so they read over sky and ridge alike.
+  // The headline, bare: largest words after the speed numeral,
+  // outlined to read over sky and ridge alike.
   const headline = `NO ENGINE — GRAVITY FEED +${feed}%`;
   ctx.font = `bold 34px ${COND}`;
   ctx.textAlign = 'center';
@@ -275,9 +272,9 @@ export function drawManifestFooter(ctx, width, height) {
   ctx.fillText(MANIFEST_LINE, width / 2, height - h / 2 + 1);
 }
 
-// ---- the staged frames' strip grammar -------------------------------
-// The staged race frames (cover + shadow): a thin top strip and
-// a bottom strip — no corner plates. Live play keeps the plate HUD.
+// ---- the staged frames' strip grammar ----
+// Cover + shadow: a thin top strip and a bottom strip — no
+// corner plates. Live play keeps the plate HUD.
 
 const STRIP_TOP = 62;
 const STRIP_BOT = 84;
@@ -445,8 +442,8 @@ export function drawBottomStripShadow(ctx, race, width, height) {
   drawStripSpeed(ctx, race, width, height);
 }
 
-// The boss frame's headline: the menace named, huge, bare on the
-// dusk sky, with the phase effect and its numbers as the subline.
+// The boss frame's headline: the menace named, huge, bare on
+// the dusk sky; phase effect and numbers as the subline.
 export function drawShadowHeadline(ctx, race, width) {
   const cx = width / 2;
   ctx.textAlign = 'center';
@@ -498,8 +495,8 @@ export function drawStripMap(ctx, race, x, y, w, h) {
   ctx.stroke();
 }
 
-// The staged frames' middle: at most two solid pills on the road's axis —
-// the sim's own floaters, fade warning first. Nothing else speaks there.
+// The staged frames' middle: at most two solid pills on the
+// road's axis — the sim's floaters, fade warning first.
 export function drawStripPills(ctx, race, width, height) {
   const kinds = ['warn', 'overtake', 'shadow', 'hit', 'event', 'telegraph', 'feat', 'lap', 'vent', 'go', 'info'];
   const found = [];

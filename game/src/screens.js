@@ -1,6 +1,5 @@
-// COASTDOWN — screens.js
-// One job: the screens between races. Title, garage, results,
-// championship ledger, feats — all canvas-drawn from real state.
+// COASTDOWN — screens.js: the screens between races — title,
+// garage, results, ledger, feats — all drawn from real state.
 
 import {
   RIGS, REFITS, FEATS, RIVALS, DESCENTS, CHAMPIONSHIP, MANIFEST_LINE, POINTS_TABLE, EVENTS,
@@ -197,8 +196,8 @@ export function drawTitle(ctx, game, width, height) {
   ctx.strokeText('COASTDOWN', width / 2, 150);
   text(ctx, 'NO ENGINE. NO MERCY.', width / 2, 235, 34, GOLD, 'center', true);
   text(ctx, 'GRAVITY IS YOUR MOTOR — NOTHING TO BURN FOR BOOST · HEAT ONLY THREATENS: VENT OR FADE', width / 2, 275, 17, PARCHMENT, 'center', true);
-  // THE MAIN MENU: four working entries over the hero's backdrop,
-  // every count on them read from the data they name.
+  // THE MAIN MENU: four working entries; every count read from
+  // the data it names.
   const MENU = [
     ['CHAMPIONSHIP', `${CHAMPIONSHIP.length} ROUNDS · ${CHAMPIONSHIP_LAPS} LAPS`],
     ['GARAGE', `${RIGS.length} RIGS · ${REFITS.length} REFITS`],
@@ -296,10 +295,10 @@ export function drawGarage(ctx, game, width, height) {
   text(ctx, 'ARROWS — PICK RIG · B — BUY SELECTED REFIT', 40, height - 16, 13, '#5a4a38', 'left');
 }
 
-// ---- the results document ----------------------------------------------
-// A magenta-to-indigo gradient, the margin as the headline, a
-// grade medallion, a photo-finish inset, and a ledger itemising
-// the score (the lines finishRace actually pays, nothing else).
+// ---- the results document ----
+// Magenta-to-indigo gradient; headline = the margin; grade
+// medallion, photo-finish inset, and a ledger of the lines
+// finishRace actually pays, nothing else.
 
 const RES_CREAM = '#f7f1de';
 const RES_PALE = '#cdbcf0';
@@ -312,8 +311,8 @@ function resText(ctx, str, x, y, size, color, align, bold) {
   ctx.fillText(str, x, y);
 }
 
-// A drawn photo of the finish moment: the descent's own sky,
-// a road wedge, the line, the two rigs that decided it.
+// A drawn photo of the finish moment: the descent's sky, a
+// road wedge, the line, the two rigs that decided it.
 function drawPhotoInset(ctx, race, game, x, y, w, h) {
   ctx.save();
   ctx.beginPath();
@@ -516,8 +515,8 @@ export function drawResults(ctx, race, game, width, height) {
   // The rig line, then the buttons — real keys, printed honestly.
   const refitLine = game.refits.length ? game.refits.join(' · ').toUpperCase() : 'NONE FITTED';
   resText(ctx, `RIG: ${RIGS[game.rigIndex].name} · REFITS: ${refitLine}`, rx, 664, 14, RES_PALE, 'left', true);
-  // The fitted parts as pictograms, trailing the line that names
-  // them (the staged finish fits none, so the row is live-only).
+  // Fitted-part pictograms trailing the line that names them
+  // (the staged finish fits none — live-only).
   if (game.refits.length) {
     ctx.font = `bold 14px ${COND}`;
     const tw = ctx.measureText(`RIG: ${RIGS[game.rigIndex].name} · REFITS: ${refitLine}`).width;
@@ -590,10 +589,9 @@ export function drawLedger(ctx, game, width, height) {
   text(ctx, 'ENTER — CONTINUE · G — GARAGE', 40, height - 24, 16, INK, 'left', true);
 }
 
-// ---- THE DESCENT BOOK ----------------------------------------------------
-// The roster document: rigs by silhouette, descents by their
-// elevation profiles, counted totals, the field, the manifest
-// as the footer — all from live data.
+// ---- THE DESCENT BOOK ----
+// Rigs by silhouette, descents by elevation profile, counted
+// totals, the field, the manifest as footer — all live data.
 
 const BOOK_NAVY = '#22124a';
 const BOOK_TEAL = '#23225d';
@@ -638,6 +636,14 @@ function rigProfile(ctx, rig, x, y, w, h) {
     ctx.arc(x + w * wx, y + h * 0.78, h * 0.17, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Hubs in the body's colour — the profile wheels carry the
+  // same craft as the rear model's rims.
+  ctx.fillStyle = rig.color;
+  for (const wx of [0.24, 0.78]) {
+    ctx.beginPath();
+    ctx.arc(x + w * wx, y + h * 0.78, h * 0.065, 0, Math.PI * 2);
+    ctx.fill();
+  }
   // Arch lips over the wheels — the tyres tuck under them.
   ctx.strokeStyle = 'rgba(20,12,16,0.55)';
   ctx.lineWidth = Math.max(1, h * 0.045);
@@ -649,8 +655,7 @@ function rigProfile(ctx, rig, x, y, w, h) {
 }
 
 export function drawBook(ctx, game, width, height) {
-  // The page: a deep violet gradient, darker at the foot — the
-  // almanac is bound, not flat-filled.
+  // The page: a deep violet gradient, darker at the foot.
   const bg = ctx.createLinearGradient(0, 0, 0, height);
   bg.addColorStop(0, '#3a1570');
   bg.addColorStop(0.55, '#2a1150');
@@ -669,8 +674,8 @@ export function drawBook(ctx, game, width, height) {
   bookText(ctx, 'THE DESCENT BOOK', 36, 52, 62, RES_CREAM, 'left', true);
   bookText(ctx, `${RIGS.length} RIGS BY SILHOUETTE · ${DESCENTS.length} DESCENTS BY PROFILE`,
     width - 36, 52, 20, BOOK_MAROON, 'right', true);
-  // Rig cards: cream tiles, the silhouette in the rig's colour,
-  // the name in navy, the stat line under it.
+  // Rig cards: cream tiles, silhouette in the rig's colour,
+  // name in navy, stat line under it.
   const gap = 12;
   const cardW = (width - 72 - gap * 5) / 6;
   RIGS.forEach((rig, i) => {
@@ -682,8 +687,8 @@ export function drawBook(ctx, game, width, height) {
     bookText(ctx, `MASS ${rig.mass} · BRAKE ${rig.brake} · COOL ${rig.cooling} · GRIP ${rig.grip}`,
       x + cardW / 2, y + 144, 10, '#5a4a72', 'center', true);
   });
-  // Descent cards: teal tiles, the real elevation profile in
-  // cream, the corner count huge in gold.
+  // Descent cards: teal tiles, real elevation profile in
+  // cream, corner count huge in gold.
   const dW = (width - 72 - gap * 3) / 4;
   DESCENTS.forEach((d, i) => {
     const x = 36 + i * (dW + gap);
