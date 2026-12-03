@@ -83,27 +83,32 @@ export function setupShot(game, shotName, seed) {
   game.results = [];
 
   if (shotName === 'cover') {
-    // Lap 2/3, at the BRAKE OR BEACH hairpin, P3, discs glowing red.
+    // Lap 2/3, just over the line onto the SUMMIT RAMP, P3, discs glowing
+    // red — BRAKE OR BEACH ahead, its boards counting down in frame.
+    // The freeze lands at lap-relative segments 0-4 on purpose: both
+    // VALLEY RETURN occurrences then sit outside the portal's draw
+    // window (the near one projects too wide, the far one past the
+    // draw distance), so the tunnel stays off the cover by geometry.
     const descent = DESCENTS.find((d) => d.id === 'summit');
     const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
     race.phase = 'racing';
     race.countdown = 0;
-    // The cover's chase camera (render-only; the sim never sees it): low
-    // and close, sky compressed to the top third, the hero rig at a third
-    // of the frame's width. The scene sells speed first.
-    race.camera = { cameraHeight: 350, horizon: 0.30, playerScale: 2.05, playerY: 0.845 };
+    // The cover's chase camera (render-only; the sim never sees it):
+    // lower than v6, at road level, the hero centred with the road
+    // converging under it, daylight palette (view.day) — the bright,
+    // airy frame the reference cover sets. The scene sells speed first.
+    race.camera = { cameraHeight: 235, horizon: 0.32, playerScale: 2.1, playerY: 0.85, day: true };
     const lapLen = race.track.lapLength;
-    const hairpinAt = 18 * 25; // section 3 of SUMMIT DROP
-    race.player.z = lapLen + hairpinAt - 40;
+    race.player.z = lapLen + 2; // 2 m into lap 2; the sim carries ~80 m
     race.player.dist = race.player.z;
     race.player.speed = 50;
     race.player.heat = 620;
-    race.player.x = 0.35;
+    race.player.x = -0.15;
     race.lap = 2;
-    race.lapStart = 38.4;
-    race.raceTime = 96.2;
+    race.lapStart = 49.26;
+    race.raceTime = 49.3;
     race.bestLap = 47.8;
-    race.lastLap = 48.6;
+    race.lastLap = 49.26;
     // Keep the staged window free of event noise: only events more than
     // 500 m down the road stay (the intent card still shows them); anything
     // already passed would fire instantly in the played sim.
@@ -154,8 +159,9 @@ export function setupShot(game, shotName, seed) {
     race.phase = 'countdown';
     race.countdown = 0.45;
     // The grid's camera (render-only): lower and closer than live play,
-    // so the field and the gantry fill the frame, not the sky.
-    race.camera = { cameraHeight: 500, horizon: 0.34, playerScale: 1.7, playerY: 0.86 };
+    // so the field and the gantry fill the frame, not the sky. Daylight
+    // palette like the cover — the grid stands in the same morning.
+    race.camera = { cameraHeight: 500, horizon: 0.34, playerScale: 1.7, playerY: 0.86, day: true };
     race.player.speed = 0;
     race.player.x = 0;
     race.rivals.forEach((r, i) => {

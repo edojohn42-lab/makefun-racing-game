@@ -82,11 +82,14 @@ export function drawMountains(ctx, width, height, descent, offsetX, horizonY, vi
   // every lap: far (pale) and near (dark). A staged view compresses
   // the range (lower amplitudes, so the sky band shrinks) and adds a
   // third, nearer ridge for depth; live play keeps the two-ridge cut.
+  // Daylight views (view.day) lift every ridge toward the sun — paler
+  // far range, near ridge no longer a dark band; the dusk view keeps
+  // its heavier profile.
   const layers = view
     ? [
-        { base: 0, amp: 92, drop: 0, shadeF: 1.35, bottom: 40 },
-        { base: 26, amp: 56, drop: 14, shadeF: 0.9, bottom: 56 },
-        { base: 54, amp: 36, drop: 28, shadeF: 0.62, bottom: 76 },
+        { base: 0, amp: 92, drop: 0, shadeF: view.day ? 1.55 : 1.35, bottom: 40 },
+        { base: 26, amp: 56, drop: 14, shadeF: view.day ? 1.08 : 0.9, bottom: 56 },
+        { base: 54, amp: 36, drop: 28, shadeF: view.day ? 0.85 : 0.62, bottom: 76 },
       ]
     : [
         { base: 0, amp: 120, drop: 0, shadeF: 1.35, bottom: 40 },
@@ -196,6 +199,11 @@ export function drawRoad(ctx, race, width, height, view) {
   let dx = -(segs[baseIndex].curve * basePercent);
   const horizonY = view ? view.horizon * height : height * 0.52;
   const fog = race.activeEvent && race.activeEvent.id === 'fog';
+  // Staged daylight frames (the director's `day` cameras) draw the same
+  // world in full sun: pale warm road, sunlit grass, cream edge lines —
+  // the bright, airy register of a morning descent. Live play and the
+  // dusk frame keep the standard palette untouched.
+  const day = !!(view && view.day);
   const furn = trackFurniture(track);
   // Where the tunnel mouth stands, in strips ahead. When it is close
   // (its rock face actually drawn), it occludes what stands beyond it:
@@ -220,7 +228,9 @@ export function drawRoad(ctx, race, width, height, view) {
     const p2 = project({ x: x + dx * 2, y: y2, z: segZ2 }, cameraZ, cameraX, cameraY, width, height, horizonY);
     proj[DRAW_DISTANCE - 1 - n] = { x: p1.x, y: p1.y, w: p1.w, scale: p1.scale };
     const grassAlt = ((baseIndex + n) % 2 === 0);
-    const grass = grassAlt ? track.descent.ground : shade(track.descent.ground, 0.88);
+    const grass = day
+      ? (grassAlt ? shade(track.descent.ground, 1.52) : shade(track.descent.ground, 1.34))
+      : (grassAlt ? track.descent.ground : shade(track.descent.ground, 0.88));
     // Ground band for this strip.
     ctx.fillStyle = fog && n > 30 ? 'rgba(210,220,230,0.75)' : grass;
     ctx.fillRect(0, p2.y, width, Math.max(1, p1.y - p2.y + 1));
@@ -241,7 +251,9 @@ export function drawRoad(ctx, race, width, height, view) {
     }
     // Road trapezoid.
     const roadAlt = ((baseIndex + n) % 2 === 0);
-    ctx.fillStyle = roadAlt ? '#4a4642' : '#45413d';
+    ctx.fillStyle = day
+      ? (roadAlt ? '#b3ab9c' : '#a39a89')
+      : (roadAlt ? '#4a4642' : '#45413d');
     ctx.beginPath();
     ctx.moveTo(p1.x - p1.w, p1.y);
     ctx.lineTo(p1.x + p1.w, p1.y);
@@ -251,7 +263,11 @@ export function drawRoad(ctx, race, width, height, view) {
     ctx.fill();
     // Rumble strips on the edges (red/white on sharp corners).
     const sharp = Math.abs(seg.curve) >= 4;
-    const rum = sharp ? (roadAlt ? '#c93b2e' : '#f2ede2') : (roadAlt ? '#d8d2c4' : '#b9b2a2');
+    const rum = sharp
+      ? (roadAlt ? '#c93b2e' : '#f2ede2')
+      : day
+        ? (roadAlt ? '#ece4cd' : '#d9cfb4')
+        : (roadAlt ? '#d8d2c4' : '#b9b2a2');
     ctx.fillStyle = rum;
     ctx.beginPath();
     ctx.moveTo(p1.x - p1.w, p1.y);
@@ -269,7 +285,7 @@ export function drawRoad(ctx, race, width, height, view) {
     ctx.fill();
     // Centre dashes.
     if (roadAlt) {
-      ctx.fillStyle = '#e8d44f';
+      ctx.fillStyle = day ? '#f2ecd9' : '#e8d44f';
       const dashW = Math.max(1, p1.w * 0.03);
       ctx.beginPath();
       ctx.moveTo(p1.x - dashW, p1.y);
@@ -331,7 +347,7 @@ export function drawRoad(ctx, race, width, height, view) {
       const side = hash01(baseIndex + n + 9000) > 0.5 ? -1 : 1;
       const tx = p1.x + side * p1.w * (1.5 + hash01(baseIndex + n) * 0.8);
       const th = Math.max(3, p1.w * 0.35);
-      ctx.fillStyle = '#2e5d33';
+      ctx.fillStyle = day ? '#477c36' : '#2e5d33';
       ctx.beginPath();
       ctx.moveTo(tx, p1.y - th);
       ctx.lineTo(tx - th * 0.5, p1.y);
@@ -430,6 +446,78 @@ export function drawRoad(ctx, race, width, height, view) {
     }
     x += dx;
     dx += seg.curve * 0.9;
+  }
+  // Near masses that crop out of the frame (daylight views only): the
+  // world continues past the picture, so the scene is sliced by the
+  // frame edges — a ridge shoulder cuts in from the left, a big pine
+  // stands cropped at the right. Drawn last in the road pass: in front
+  // of the far strips, behind every sprite and plate.
+  if (day) {
+    const rock = track.descent.rock;
+    // Left shoulder: a grass crest line over a rock face, running from
+    // just under the horizon down past the bottom-left corner.
+    const shX = width * 0.225;
+    const shY = horizonY + height * 0.028;
+    ctx.fillStyle = shade(track.descent.ground, 1.5);
+    ctx.beginPath();
+    ctx.moveTo(0, shY);
+    ctx.lineTo(shX, height + 4);
+    ctx.lineTo(shX - 22, height + 4);
+    ctx.lineTo(0, shY + 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = shade(rock, 0.95);
+    ctx.beginPath();
+    ctx.moveTo(0, shY + 20);
+    ctx.lineTo(shX - 22, height + 4);
+    ctx.lineTo(0, height + 4);
+    ctx.closePath();
+    ctx.fill();
+    // Two small pines standing on the crest, shrinking with distance.
+    for (const t of [0.3, 0.55]) {
+      const px = shX * t;
+      const py = shY + (height - shY) * t;
+      const ph = 58 * (1 - t * 0.35);
+      ctx.fillStyle = '#5a4632';
+      ctx.fillRect(px - 2, py - ph * 0.18, 4, ph * 0.18);
+      ctx.fillStyle = '#3d6c30';
+      ctx.beginPath();
+      ctx.moveTo(px, py - ph);
+      ctx.lineTo(px - ph * 0.34, py - ph * 0.3);
+      ctx.lineTo(px + ph * 0.34, py - ph * 0.3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(px, py - ph * 0.78);
+      ctx.lineTo(px - ph * 0.42, py - ph * 0.08);
+      ctx.lineTo(px + ph * 0.42, py - ph * 0.08);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Right pine: a tall roadside pine cropped by the frame's edge,
+    // with a smaller stand-mate behind it. The speed plate draws over
+    // its foot later — plates sit in front of the world, as they should.
+    const pine = (cx, baseY, topY, wBase, fill) => {
+      const tiers = 3;
+      ctx.fillStyle = '#5a4632';
+      ctx.fillRect(cx - wBase * 0.03, baseY - (baseY - topY) * 0.16, wBase * 0.06, (baseY - topY) * 0.16);
+      ctx.fillStyle = fill;
+      for (let i = 0; i < tiers; i++) {
+        const t0 = i / tiers;
+        const t1 = (i + 0.92) / tiers;
+        const yBot = baseY - (baseY - topY) * t0;
+        const yTop = baseY - (baseY - topY) * t1;
+        const wTier = wBase * (1 - t0 * 0.55);
+        ctx.beginPath();
+        ctx.moveTo(cx - wTier / 2, yBot);
+        ctx.lineTo(cx, yTop);
+        ctx.lineTo(cx + wTier / 2, yBot);
+        ctx.closePath();
+        ctx.fill();
+      }
+    };
+    pine(width * 0.878, height + 4, height * 0.56, 120, '#3d6c30');
+    pine(width * 0.968, height + 4, height * 0.44, 185, '#477c36');
   }
   proj.reverse();
   return { cameraZ, cameraX, cameraY, horizonY, proj, baseIndex };
