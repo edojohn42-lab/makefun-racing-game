@@ -15,6 +15,7 @@ import { drawSky, drawMountains, drawRoad, drawRivals, drawRig, drawParticles, u
 import {
   drawPosTower, drawLapBar, drawSpeed, drawHeatBar, drawElevationRibbon,
   drawEventBanner, drawCreedPlate, drawFloaters, drawIntentCard, drawManifestFooter, drawCountdown,
+  drawCoverMapPlate, drawCoverLapPlate, drawRivalCard, drawCoverSpeed, drawCoverPills,
 } from './hud.js';
 import { drawTitle, drawGarage, drawResults, drawLedger } from './screens.js';
 import { initAudio, updateAudio, playBlip, playFanfare, setMuted } from './audio.js';
@@ -200,24 +201,40 @@ function renderRace(race) {
     dust: (race.player.offRoad || race.player.drifting) && race.player.speed > 15,
   });
   drawParticles(ctx, game.particles);
-  // HUD: corners only, road never covered. When staged, the bottom panels
-  // lift above the manifest footer strip instead of colliding with it.
-  const lift = game.staged ? 30 : 0;
-  drawPosTower(ctx, race, 16, 12);
-  drawLapBar(ctx, race, W);
-  drawElevationRibbon(ctx, race, W);
-  drawSpeed(ctx, race, W, H, lift);
-  drawHeatBar(ctx, race, W, H, lift);
-  drawEventBanner(ctx, race, W);
-  // The staged frames carry the creed plate in the banner's slot whenever
-  // no event banner is speaking: the difference, readable in one glance.
-  if (game.staged && race.phase === 'racing' && !race.activeEvent) {
-    drawCreedPlate(ctx, race, W);
+  if (race.coverLayout) {
+    // The cover's layout (the director flags the cover race): four
+    // plates, one per corner, two pills on the road's axis, and the
+    // creed headline bare on the sky. The counted manifest rides the
+    // map plate, so the footer strip stays off this frame and the
+    // hero keeps the bottom of the picture.
+    if (race.phase === 'racing' && !race.activeEvent) {
+      drawCreedPlate(ctx, race, W);
+    }
+    drawCoverMapPlate(ctx, race);
+    drawCoverLapPlate(ctx, race, W);
+    drawRivalCard(ctx, race, W, H);
+    drawCoverSpeed(ctx, race, W, H);
+    drawCoverPills(ctx, race, W, H);
+  } else {
+    // HUD: corners only, road never covered. When staged, the bottom panels
+    // lift above the manifest footer strip instead of colliding with it.
+    const lift = game.staged ? 30 : 0;
+    drawPosTower(ctx, race, 16, 12);
+    drawLapBar(ctx, race, W);
+    drawElevationRibbon(ctx, race, W);
+    drawSpeed(ctx, race, W, H, lift);
+    drawHeatBar(ctx, race, W, H, lift);
+    drawEventBanner(ctx, race, W);
+    // The staged frames carry the creed plate in the banner's slot whenever
+    // no event banner is speaking: the difference, readable in one glance.
+    if (game.staged && race.phase === 'racing' && !race.activeEvent) {
+      drawCreedPlate(ctx, race, W);
+    }
+    drawIntentCard(ctx, race, 16, H - 260);
+    drawFloaters(ctx, race, W, H);
+    if (game.staged) drawManifestFooter(ctx, W, H);
   }
-  drawIntentCard(ctx, race, 16, H - 260);
-  drawFloaters(ctx, race, W, H);
   if (race.phase === 'countdown') drawCountdown(ctx, race, W, H);
-  if (game.staged) drawManifestFooter(ctx, W, H);
 }
 
 let last = performance.now();

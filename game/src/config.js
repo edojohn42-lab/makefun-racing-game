@@ -104,16 +104,20 @@ export const RIGS = [
 ];
 
 // ---- rivals: 8 named drivers. trait is printed on the results screen
-// and drives one behaviour knob each.
+// and drives one behaviour knob each. next is the behaviour the rival
+// card prints — it states what stepRival actually does (vent
+// thresholds by trait: HEAT HOARDER 420°, standard 540°, LATE BRAKER
+// 640°; brake zones of 150 × brakeLate metres; brakes fade past
+// 500° for every rig). counter is the player's printed answer.
 export const RIVALS = [
-  { name: 'PIP QUICK', trait: 'LATE BRAKER', pace: 1.03, brakeLate: 1.25, color: '#f2c14e' },
-  { name: 'TOMMO BRAKE', trait: 'HEAT HOARDER', pace: 1.02, brakeLate: 1.0, color: '#d95f43' },
-  { name: 'VERA LINE', trait: 'PERFECT LINE', pace: 1.01, brakeLate: 1.1, color: '#5fb8d9' },
-  { name: 'GUS HAIRPIN', trait: 'HAIRPIN KING', pace: 1.0, brakeLate: 1.3, color: '#8fd14f' },
-  { name: 'MOLLY DUST', trait: 'DUST RIDER', pace: 0.99, brakeLate: 0.95, color: '#e08bb0' },
-  { name: 'IKE SUMMIT', trait: 'SUMMIT CHARGER', pace: 0.98, brakeLate: 1.05, color: '#b39ddb' },
-  { name: 'ROSA VENT', trait: 'VENT QUEEN', pace: 0.97, brakeLate: 1.0, color: '#ffb74d' },
-  { name: 'NED GRAVITY', trait: 'COWARD ON HAIRPINS', pace: 0.95, brakeLate: 0.8, color: '#9e9e9e' },
+  { name: 'PIP QUICK', trait: 'LATE BRAKER', pace: 1.03, brakeLate: 1.25, color: '#f2c14e', next: 'RIDES HIS DISCS TO 640° BEFORE HE VENTS', counter: 'HIS BRAKES FADE PAST 500° — ATTACK LATE' },
+  { name: 'TOMMO BRAKE', trait: 'HEAT HOARDER', pace: 1.02, brakeLate: 1.0, color: '#d95f43', next: 'VENTS AT 420° — FIRST TO COOL HIS DISCS', counter: 'HOLD YOUR HEAT — PASS HIM AS HE VENTS' },
+  { name: 'VERA LINE', trait: 'PERFECT LINE', pace: 1.01, brakeLate: 1.1, color: '#5fb8d9', next: 'HOLDS THE PERFECT LINE — VENTS AT 540°', counter: 'SHOW A WHEEL — MAKE HER DEFEND' },
+  { name: 'GUS HAIRPIN', trait: 'HAIRPIN KING', pace: 1.0, brakeLate: 1.3, color: '#8fd14f', next: 'CHARGES EVERY HAIRPIN — VENTS AT 540°', counter: 'BEAT HIM ON THE STRAIGHT, NOT THE HAIRPIN' },
+  { name: 'MOLLY DUST', trait: 'DUST RIDER', pace: 0.99, brakeLate: 0.95, color: '#e08bb0', next: 'SHORT BRAKING ZONES — LIVES IN THE DUST', counter: 'GIVE HER THE DUST — TAKE THE CLEAN LINE' },
+  { name: 'IKE SUMMIT', trait: 'SUMMIT CHARGER', pace: 0.98, brakeLate: 1.05, color: '#b39ddb', next: 'A SUMMIT CHARGER — VENTS AT 540°', counter: 'LET HIM CHARGE — PASS HIM ON THE PLUNGE' },
+  { name: 'ROSA VENT', trait: 'VENT QUEEN', pace: 0.97, brakeLate: 1.0, color: '#ffb74d', next: 'VENTS AT 540° — COOL, CLEAN, REGULAR', counter: 'MAKE HER VENT FIRST — THEN GO' },
+  { name: 'NED GRAVITY', trait: 'COWARD ON HAIRPINS', pace: 0.95, brakeLate: 0.8, color: '#9e9e9e', next: 'SLOWEST PACE HERE — BRAKES AT 120 M', counter: 'LATE-BRAKE HIM AT ANY HAIRPIN' },
 ];
 
 // ---- refits: 12 brake/mass/cooling upgrades, bought with prize money

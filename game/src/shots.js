@@ -83,40 +83,51 @@ export function setupShot(game, shotName, seed) {
   game.results = [];
 
   if (shotName === 'cover') {
-    // Lap 2/3, just over the line onto the SUMMIT RAMP, P3, discs glowing
-    // red — BRAKE OR BEACH ahead, its boards counting down in frame.
-    // The freeze lands at lap-relative segments 0-4 on purpose: both
-    // VALLEY RETURN occurrences then sit outside the portal's draw
-    // window (the near one projects too wide, the far one past the
-    // draw distance), so the tunnel stays off the cover by geometry.
+    // Lap 2/3 on the VALLEY RETURN, P3 about to take P2, discs
+    // glowing red. The freeze sits on the descent's longest gentle
+    // run (curve 1 for fourteen segments, then the flat SUMMIT RAMP)
+    // so the road axis runs down the middle of the frame and the
+    // scene balances around it — the composition the reference
+    // cover is built on. (THE COMB's return is straighter for
+    // twenty-two segments, but its teeth ratchet the far field
+    // sideways tooth by tooth; the SUMMIT run's gentle one-way
+    // sweep drifts less, and its mid-field stays on the axis.)
+    // The return tunnel is behind the camera here; its next mouth
+    // is a lap away, past the portal's draw window, so it stays
+    // off the cover by geometry.
     const descent = DESCENTS.find((d) => d.id === 'summit');
     const race = createRace({ descent, round: 1, rig, refits: [], rng, money: 240 });
     race.phase = 'racing';
     race.countdown = 0;
     // The cover's chase camera (render-only; the sim never sees it):
-    // lower than v6, at road level, the hero centred with the road
-    // converging under it, daylight palette (view.day) — the bright,
-    // airy frame the reference cover sets. The scene sells speed first.
-    race.camera = { cameraHeight: 235, horizon: 0.32, playerScale: 2.1, playerY: 0.85, day: true };
+    // low, at road level, the hero centred on the road's axis and
+    // FULLY in frame at ~30% of the width, daylight palette
+    // (view.day). view.cover also flags the frame-edge dressing to
+    // balance both sides of the axis. The scene sells speed first.
+    race.camera = { cameraHeight: 235, horizon: 0.32, playerScale: 1.7, playerY: 0.845, day: true, cover: true };
+    // The four-plate cover layout (main.js branches on this flag).
+    race.coverLayout = true;
     const lapLen = race.track.lapLength;
-    race.player.z = lapLen + 2; // 2 m into lap 2; the sim carries ~80 m
+    race.player.z = lapLen + 50 * 25; // segment 50: inside the VALLEY RETURN
     race.player.dist = race.player.z;
-    race.player.speed = 50;
+    race.player.speed = 52;
     race.player.heat = 620;
-    race.player.x = -0.15;
+    race.player.x = 0; // on the road's axis — the camera centres on it
     race.lap = 2;
     race.lapStart = 49.26;
     race.raceTime = 49.3;
     race.bestLap = 47.8;
     race.lastLap = 49.26;
     // Keep the staged window free of event noise: only events more than
-    // 500 m down the road stay (the intent card still shows them); anything
-    // already passed would fire instantly in the played sim.
+    // 500 m down the road stay; anything already passed would fire
+    // instantly in the played sim.
     race.events = race.events.filter((e) => e.at > race.player.z + 500);
-    // The field around the player: P1 and P2 just ahead, P4 alongside behind.
-    placeRival(race, 0, 18, -0.3, 40, 480);
-    placeRival(race, 1, 4, 0.45, 40, 520);
-    placeRival(race, 2, -12, -0.5, 44, 300);
+    // The field around the player: P1 ahead on the axis' right (the
+    // chase the rival card names), P2 just ahead to be taken, the
+    // rest strung out behind.
+    placeRival(race, 0, 26, 0.9, 40, 480);
+    placeRival(race, 1, 4, -0.35, 38, 520);
+    placeRival(race, 2, -14, -0.5, 44, 300);
     placeRival(race, 3, -70, 0.2, 43, 260);
     placeRival(race, 4, -150, -0.5, 41, 200);
     placeRival(race, 5, -240, 0.4, 40, 180);
@@ -132,19 +143,17 @@ export function setupShot(game, shotName, seed) {
       { rig: race.rivals[6], pos: 8, gap: 5.0 },
     ];
     // Play the real sim 1.5 s: the player carries speed past P2 on the
-    // straight, then brakes late into the hairpin, discs cooking.
+    // straight, then brakes, discs cooking — the fade warning and the
+    // overtake floater are the sim's own, and they are the only two
+    // voices the cover's middle band carries.
     let tick = 0;
     const driver = () => {
       tick++;
       return tick <= 45
-        ? { steer: 0.12, brake: 0.3, vent: false, chute: false }
-        : { steer: 0.12, brake: 0.8, vent: false, chute: false };
+        ? { steer: 0, brake: 0.3, vent: false, chute: false }
+        : { steer: 0, brake: 0.65, vent: false, chute: false };
     };
     simulateRace(race, 90, driver);
-    // The feed floater prints the slope's real number at the freeze point,
-    // so it agrees with the creed plate and the speed plate to the digit.
-    const feedSeg = race.track.segments[Math.floor(race.player.z / 25) % race.track.segments.length];
-    pushFloater(race, `GRAVITY FEED +${gravityFeedPercent(feedSeg.slope)}%`, 'info');
     race.floaters.forEach((f) => { f.age = 0.7; });
     game.screen = 'race';
     game.race = race;

@@ -4,7 +4,7 @@
 // scene, and never over the racing line. Numerals are the biggest text
 // on the screen.
 
-import { MANIFEST_LINE, FEATS } from './config.js';
+import { MANIFEST_LINE, FEATS, LAPS } from './config.js';
 import { kmh, gravityFeedPercent, HEAT_RED } from './physics.js';
 import { elevationProfile } from './track.js';
 
@@ -274,6 +274,231 @@ export function drawManifestFooter(ctx, width, height) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(MANIFEST_LINE, width / 2, height - h / 2 + 1);
+}
+
+// ---- the cover's four plates -------------------------------------------
+// The cover frame (and only the cover) speaks the reference cover's
+// layout grammar: exactly four plates, one per corner, and the middle
+// of the frame left to the road. Top-left: the track's elevation
+// profile with the counted manifest under it. Top-right: LAP and POS
+// on one plate. Bottom-left: the card of the rival ranked immediately
+// ahead — name, its printed NEXT behaviour, and the counter line.
+// Bottom-right: the speed numeral with a brake-heat arc gauge.
+// Every number is live state; every word on the rival card comes from
+// the rival's own definition. Live play and the other staged frames
+// keep the full HUD above — none of these functions run there.
+
+export function drawCoverMapPlate(ctx, race) {
+  const profile = elevationProfile(race.track);
+  const w = 300;
+  const h = 152;
+  const x = 16;
+  const y = 12;
+  plate(ctx, x, y, w, h);
+  text(ctx, `${race.descent.name}`, x + 10, y + 14, 13, CREAM, 'left', true);
+  text(ctx, 'ELEVATION', x + w - 10, y + 14, 10, PALE, 'right', true);
+  const px0 = x + 10;
+  const pw = w - 20;
+  const py0 = y + 26;
+  const ph = 56;
+  const min = Math.min(...profile);
+  const max = Math.max(...profile);
+  ctx.beginPath();
+  ctx.moveTo(px0, py0 + ph);
+  profile.forEach((v, i) => {
+    const px = px0 + (i / (profile.length - 1)) * pw;
+    const py = py0 + ph - ((v - min) / (max - min || 1)) * (ph - 8);
+    ctx.lineTo(px, py);
+  });
+  ctx.lineTo(px0 + pw, py0 + ph);
+  ctx.closePath();
+  ctx.fillStyle = '#8fb8dd';
+  ctx.fill();
+  const lapPos = (race.player.z % race.track.lapLength) / race.track.lapLength;
+  const dotX = px0 + lapPos * pw;
+  const dotY = py0 + ph - ((profile[Math.floor(lapPos * (profile.length - 1))] - min) / (max - min || 1)) * (ph - 8);
+  ctx.fillStyle = RED_L;
+  ctx.beginPath();
+  ctx.arc(dotX, dotY, 5, 0, Math.PI * 2);
+  ctx.fill();
+  // The counted manifest under the profile, packed from MANIFEST_LINE
+  // itself into at most three lines that fit the plate — the counts
+  // are the data's, only the wrapping is layout.
+  const parts = MANIFEST_LINE.split(' · ');
+  let size = 13;
+  let lines = [];
+  while (size > 9) {
+    ctx.font = `bold ${size}px 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif`;
+    lines = [];
+    let line = '';
+    for (const part of parts) {
+      const trial = line ? `${line} · ${part}` : part;
+      if (ctx.measureText(trial).width > pw && line) { lines.push(line); line = part; } else line = trial;
+    }
+    if (line) lines.push(line);
+    if (lines.length <= 3) break;
+    size -= 0.5;
+  }
+  lines.forEach((line, i) => {
+    ctx.font = `bold ${size}px 'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = GOLD;
+    ctx.fillText(line, px0, y + 100 + i * 16);
+  });
+}
+
+export function drawCoverLapPlate(ctx, race, width) {
+  const w = 264;
+  const h = 104;
+  const x = width - w - 16;
+  const y = 12;
+  plate(ctx, x, y, w, h);
+  const you = race.positions.find((p) => p.rig === race.player);
+  const field = race.positions.length || 8;
+  text(ctx, 'LAP', x + 14, y + 30, 15, GOLD, 'left', true);
+  text(ctx, `${Math.min(race.lap, LAPS)} OF ${LAPS}`, x + w - 14, y + 30, 29, CREAM, 'right', true);
+  text(ctx, 'P', x + 14, y + 62, 15, GOLD, 'left', true);
+  text(ctx, you ? `${you.pos} OF ${field}` : '', x + w - 14, y + 62, 29, CREAM, 'right', true);
+  const spread = race.positions.length ? race.positions[race.positions.length - 1].gap : 0;
+  text(ctx, `FIELD WITHIN ${spread.toFixed(1)} S`, x + 14, y + 90, 12, PALE, 'left', true);
+}
+
+// A small side-profile silhouette in the rival's own colour — the
+// card's glyph, drawn the way a programme prints the car you chase.
+function rivalGlyph(ctx, x, y, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(2, 17);
+  ctx.lineTo(9, 9);
+  ctx.lineTo(21, 7);
+  ctx.lineTo(28, 2);
+  ctx.lineTo(45, 2);
+  ctx.lineTo(51, 7);
+  ctx.lineTo(61, 9);
+  ctx.lineTo(63, 17);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = NAVY_DEEP;
+  ctx.beginPath();
+  ctx.arc(15, 17, 4.5, 0, Math.PI * 2);
+  ctx.arc(50, 17, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+export function drawRivalCard(ctx, race, width, height) {
+  const you = race.positions.find((p) => p.rig === race.player);
+  if (!you) return;
+  const ahead = race.positions[you.pos - 2] || race.positions.find((p) => p.rig !== race.player);
+  if (!ahead || !ahead.rig.def) return;
+  const def = ahead.rig.def;
+  const w = 372;
+  const h = 104;
+  const x = 16;
+  const y = height - h - 16;
+  plate(ctx, x, y, w, h);
+  rivalGlyph(ctx, x + 14, y + 10, def.color);
+  text(ctx, def.name, x + 90, y + 24, 21, CREAM, 'left', true);
+  text(ctx, def.trait, x + 90, y + 44, 10, GOLD, 'left', true);
+  text(ctx, `NEXT: ${def.next}`, x + 14, y + 66, 13, CREAM, 'left', true);
+  text(ctx, def.counter, x + 14, y + 88, 13, TEAL_L, 'left', true);
+}
+
+export function drawCoverSpeed(ctx, race, width, height) {
+  const p = race.player;
+  const w = 300;
+  const h = 118;
+  const x = width - w - 16;
+  const y = height - h - 16;
+  plate(ctx, x, y, w, h);
+  text(ctx, `${kmh(p.speed)}`, x + 16, y + 42, 60, CREAM, 'left', true);
+  text(ctx, 'KM/H', x + 18, y + 76, 13, PALE, 'left', true);
+  const feed = gravityFeedPercent(race.track.segments[Math.floor(p.z / 25) % race.track.segments.length].slope);
+  text(ctx, `GRAVITY FEED +${feed}%`, x + 16, y + 100, 12, TEAL_L, 'left', true);
+  // The brake-heat gauge: a 270° arc, the needle and the fill both
+  // reading the same live heat the old heat plate printed, with a
+  // red tick where fade begins (500° of the 800° sweep).
+  const gx = x + w - 64;
+  const gy = y + 50;
+  const r = 36;
+  const start = Math.PI * 0.75;
+  const sweep = Math.PI * 1.5;
+  const frac = Math.max(0, Math.min(1, p.heat / 800));
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = NAVY_DEEP;
+  ctx.beginPath();
+  ctx.arc(gx, gy, r, start, start + sweep);
+  ctx.stroke();
+  const heatColor = p.heat > HEAT_RED ? RED_L : p.heat > 500 ? '#e07a2e' : GOLD;
+  ctx.strokeStyle = heatColor;
+  ctx.beginPath();
+  ctx.arc(gx, gy, r, start, start + sweep * frac);
+  ctx.stroke();
+  const fadeA = start + sweep * (500 / 800);
+  ctx.strokeStyle = RED_L;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(gx + Math.cos(fadeA) * (r - 7), gy + Math.sin(fadeA) * (r - 7));
+  ctx.lineTo(gx + Math.cos(fadeA) * (r + 7), gy + Math.sin(fadeA) * (r + 7));
+  ctx.stroke();
+  const na = start + sweep * frac;
+  ctx.strokeStyle = CREAM;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(gx, gy);
+  ctx.lineTo(gx + Math.cos(na) * (r - 9), gy + Math.sin(na) * (r - 9));
+  ctx.stroke();
+  ctx.fillStyle = CREAM;
+  ctx.beginPath();
+  ctx.arc(gx, gy, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  text(ctx, `${Math.round(p.heat)}°`, gx, gy + 24, 15, CREAM, 'center', true);
+  text(ctx, 'HEAT', gx, y + h - 12, 10, PALE, 'center', true);
+}
+
+// The cover's middle: at most two solid pills on the road's axis —
+// the sim's own brake-fade warning and the position-change floater,
+// in the reference's pill grammar (solid colour, cream words,
+// rounded ends). Nothing else speaks in the middle band.
+export function drawCoverPills(ctx, race, width, height) {
+  const warn = [...race.floaters].reverse().find((f) => f.kind === 'warn');
+  const over = [...race.floaters].reverse().find((f) => f.kind === 'overtake');
+  const pills = [];
+  if (warn) pills.push({ f: warn, fill: DANGER, color: CREAM });
+  if (over) pills.push({ f: over, fill: '#175e52', color: GOLD });
+  pills.forEach((pill, i) => {
+    const f = pill.f;
+    const age = f.age / f.maxAge;
+    ctx.globalAlpha = age < 0.7 ? 1 : Math.max(0, 1 - (age - 0.7) / 0.3);
+    ctx.font = `bold 17px Arial, sans-serif`;
+    const tw = ctx.measureText(f.text).width;
+    const pw = tw + 38;
+    const ph = 34;
+    const px = width / 2 - pw / 2;
+    const py = height * 0.395 + i * 42;
+    ctx.fillStyle = pill.fill;
+    ctx.beginPath();
+    ctx.arc(px + ph / 2, py + ph / 2, ph / 2, 0, Math.PI * 2);
+    ctx.arc(px + pw - ph / 2, py + ph / 2, ph / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(px + ph / 2, py, pw - ph, ph);
+    ctx.strokeStyle = 'rgba(245,239,221,0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(px + ph / 2, py + ph / 2, ph / 2 - 1, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(px + pw - ph / 2, py + ph / 2, ph / 2 - 1, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.stroke();
+    ctx.fillStyle = pill.color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(f.text, width / 2, py + ph / 2 + 1);
+    ctx.globalAlpha = 1;
+  });
 }
 
 export function drawCountdown(ctx, race, width, height) {

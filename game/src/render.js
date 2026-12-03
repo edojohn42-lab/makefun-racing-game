@@ -597,8 +597,13 @@ export function drawRoad(ctx, race, width, height, view) {
     // anchored to their strip's own edge like the boards are.)
     // Start gantry over the lap line (segment 0), with the descent's
     // name on the banner and light pods printing the race's real
-    // light state — only when both posts land on screen.
-    if (segIdx === 0 && n > 0 && p2.w >= 60 && p2.w <= 700 && !(portalNear && portalN < n)) {
+    // light state — only when both posts land on screen. On the
+    // cover view only its first occurrence (within one lap ahead)
+    // may draw: the folded second occurrence projects as a billboard
+    // slab across the sky, the same folded-projection failure that
+    // removed the corner gantry in v9.
+    if (segIdx === 0 && n > 0 && p2.w >= 60 && p2.w <= 700 && !(portalNear && portalN < n)
+      && !(view && view.cover && n > 64)) {
       const postL = p2.x - p2.w * 1.03;
       const postR = p2.x + p2.w * 1.03;
       if (postL >= 4 && postR <= width - 4) {
@@ -687,6 +692,28 @@ export function drawRoad(ctx, race, width, height, view) {
     ctx.lineTo(0, height + 4);
     ctx.closePath();
     ctx.fill();
+    // The cover's dressing balances the axis: a matching shoulder
+    // slopes in from the right edge too, so the road runs between
+    // two shoulders and the scene reads symmetric around it. Only
+    // the cover view asks for the pair — the start frame keeps the
+    // single-shoulder dressing it has always had.
+    if (view.cover) {
+      ctx.fillStyle = shade(track.descent.ground, 1.5);
+      ctx.beginPath();
+      ctx.moveTo(width, shY);
+      ctx.lineTo(width - shX, height + 4);
+      ctx.lineTo(width - shX + 22, height + 4);
+      ctx.lineTo(width, shY + 20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = shade(rock, 0.95);
+      ctx.beginPath();
+      ctx.moveTo(width, shY + 20);
+      ctx.lineTo(width - shX + 22, height + 4);
+      ctx.lineTo(width, height + 4);
+      ctx.closePath();
+      ctx.fill();
+    }
     // Two small pines standing on the crest, shrinking with distance.
     for (const t of [0.3, 0.55]) {
       const px = shX * t;
