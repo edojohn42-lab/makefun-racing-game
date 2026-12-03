@@ -14,7 +14,7 @@ import { drawRig } from './render.js';
 
 const INK = '#241a12';
 const PARCHMENT = '#f5efdd';
-const GOLD = '#e8b13c';
+const GOLD = '#f5b81e';
 // The one condensed stack every document headline is set in.
 const COND = "'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif";
 const TEAL = '#1f7a6d';
@@ -52,13 +52,13 @@ function fmtTime(seconds) {
 
 export function drawTitle(ctx, game, width, height) {
   const g = ctx.createLinearGradient(0, 0, 0, height);
-  g.addColorStop(0, '#ffd9a0');
-  g.addColorStop(0.5, '#ff9d5c');
-  g.addColorStop(1, '#7ec8e3');
+  g.addColorStop(0, '#33227d');
+  g.addColorStop(0.5, '#c44b9e');
+  g.addColorStop(1, '#ffab54');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, width, height);
   // Mountain silhouette.
-  ctx.fillStyle = '#5d4a68';
+  ctx.fillStyle = '#2c1854';
   ctx.beginPath();
   ctx.moveTo(0, height * 0.72);
   ctx.lineTo(width * 0.2, height * 0.4);
@@ -71,7 +71,7 @@ export function drawTitle(ctx, game, width, height) {
   ctx.closePath();
   ctx.fill();
   // The road ribbon down the mountain.
-  ctx.strokeStyle = '#3a352f';
+  ctx.strokeStyle = '#1e1038';
   ctx.lineWidth = 26;
   ctx.beginPath();
   ctx.moveTo(width * 0.5, height * 0.36);
@@ -140,7 +140,7 @@ export function drawGarage(ctx, game, width, height) {
 }
 
 // ---- the results document ----------------------------------------------
-// The results grammar: a red-to-maroon gradient, the margin as
+// The results grammar: a magenta-to-indigo gradient, the margin as
 // the headline, a grade medallion, the score lines, a photo-
 // finish inset, and a ledger that itemises the score. Our
 // scoring pays by finish position (POINTS_TABLE) plus prize
@@ -149,7 +149,7 @@ export function drawGarage(ctx, game, width, height) {
 // the feats feed on print as counts, never as points.
 
 const RES_CREAM = '#f7f1de';
-const RES_PALE = '#d9c9a8';
+const RES_PALE = '#cdbcf0';
 
 function resText(ctx, str, x, y, size, color, align, bold) {
   ctx.font = `${bold ? 'bold ' : ''}${size}px ${COND}`;
@@ -186,7 +186,7 @@ function drawPhotoInset(ctx, race, game, x, y, w, h) {
   }
   // Road wedge running to a horizon, the finish line across it.
   const gy = y + h - 34;
-  ctx.fillStyle = '#4a4238';
+  ctx.fillStyle = '#2c1c4e';
   ctx.beginPath();
   ctx.moveTo(x + w * 0.34, y + h * 0.46);
   ctx.lineTo(x + w * 0.70, y + h * 0.46);
@@ -227,9 +227,9 @@ function drawPhotoInset(ctx, race, game, x, y, w, h) {
 
 export function drawResults(ctx, race, game, width, height) {
   const g = ctx.createLinearGradient(0, 0, width, 0);
-  g.addColorStop(0, '#b4452c');
-  g.addColorStop(0.55, '#7c2a33');
-  g.addColorStop(1, '#33182b');
+  g.addColorStop(0, '#a1126e');
+  g.addColorStop(0.55, '#5e0e6d');
+  g.addColorStop(1, '#2a0a52');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, width, height);
   const p = race.player;
@@ -245,7 +245,7 @@ export function drawResults(ctx, race, game, width, height) {
   // The grade medallion: a gold-ringed navy disc, the letter huge.
   const mx = 116;
   const my = 198;
-  ctx.fillStyle = '#241a2e';
+  ctx.fillStyle = '#1e0a3a';
   ctx.beginPath();
   ctx.arc(mx, my, 78, 0, Math.PI * 2);
   ctx.fill();
@@ -294,7 +294,7 @@ export function drawResults(ctx, race, game, width, height) {
   const lh = 198;
   ctx.fillStyle = 'rgba(20,12,24,0.55)';
   ctx.fillRect(lx0, ly0, lw, lh);
-  ctx.strokeStyle = 'rgba(232,177,60,0.7)';
+  ctx.strokeStyle = 'rgba(245,184,30,0.7)';
   ctx.lineWidth = 2;
   ctx.strokeRect(lx0 + 1, ly0 + 1, lw - 2, lh - 2);
   resText(ctx, 'POINTS — HOW THEY WERE EARNED', lx0 + 16, ly0 + 24, 17, GOLD, 'left', true);
@@ -320,7 +320,7 @@ export function drawResults(ctx, race, game, width, height) {
   race.positions.forEach((e, i) => {
     const ry = 64 + i * 33;
     if (e.rig === p) {
-      ctx.fillStyle = '#c65a2e';
+      ctx.fillStyle = '#e8641e';
       ctx.fillRect(rx, ry, colW, 30);
     } else if (i % 2 === 0) {
       ctx.fillStyle = 'rgba(255,255,255,0.07)';
@@ -342,7 +342,7 @@ export function drawResults(ctx, race, game, width, height) {
     const ry = 384 + i * 29;
     const isYou = name === 'YOU';
     if (isYou) {
-      ctx.fillStyle = '#c65a2e';
+      ctx.fillStyle = '#e8641e';
       ctx.fillRect(rx, ry, colW, 26);
     } else if (i % 2 === 0) {
       ctx.fillStyle = 'rgba(255,255,255,0.07)';
@@ -363,9 +363,9 @@ export function drawResults(ctx, race, game, width, height) {
   ctx.fillStyle = GOLD;
   ctx.fillRect(rx, by, 300, bh);
   resText(ctx, race.round >= 7 ? 'LEDGER — ENTER' : 'NEXT ROUND — ENTER', rx + 150, by + bh / 2 + 1, 19, '#241a12', 'center', true);
-  ctx.fillStyle = '#1d2735';
+  ctx.fillStyle = '#251448';
   ctx.fillRect(rx + 316, by, 220, bh);
-  ctx.strokeStyle = 'rgba(232,177,60,0.85)';
+  ctx.strokeStyle = 'rgba(245,184,30,0.85)';
   ctx.lineWidth = 2;
   ctx.strokeRect(rx + 317, by + 1, 218, bh - 2);
   resText(ctx, 'GARAGE — G', rx + 316 + 110, by + bh / 2 + 1, 19, RES_CREAM, 'center', true);
@@ -429,9 +429,9 @@ export function drawLedger(ctx, game, width, height) {
 // the field, the manifest as the footer. Every number derives
 // from the same data the game runs on — the book cannot drift.
 
-const BOOK_NAVY = '#1d2735';
-const BOOK_TEAL = '#1c4f47';
-const BOOK_MAROON = '#7a2b2b';
+const BOOK_NAVY = '#22124a';
+const BOOK_TEAL = '#23225d';
+const BOOK_MAROON = '#c74b9e';
 
 function bookText(ctx, str, x, y, size, color, align, bold) {
   resText(ctx, str, x, y, size, color, align, bold);
@@ -468,10 +468,10 @@ function rigProfile(ctx, rig, x, y, w, h) {
 }
 
 export function drawBook(ctx, game, width, height) {
-  ctx.fillStyle = '#f3e9cf';
+  ctx.fillStyle = '#2a1150';
   ctx.fillRect(0, 0, width, height);
   // Ruled lines, faint — the almanac's page.
-  ctx.strokeStyle = 'rgba(36,26,18,0.07)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
   ctx.lineWidth = 1;
   for (let y = 34; y < height; y += 34) {
     ctx.beginPath();
@@ -479,7 +479,7 @@ export function drawBook(ctx, game, width, height) {
     ctx.lineTo(width, y);
     ctx.stroke();
   }
-  bookText(ctx, 'THE DESCENT BOOK', 36, 52, 62, BOOK_NAVY, 'left', true);
+  bookText(ctx, 'THE DESCENT BOOK', 36, 52, 62, RES_CREAM, 'left', true);
   bookText(ctx, `${RIGS.length} RIGS BY SILHOUETTE · ${DESCENTS.length} DESCENTS BY PROFILE`,
     width - 36, 52, 20, BOOK_MAROON, 'right', true);
   // Rig cards: cream tiles, the silhouette in the rig's colour,
@@ -497,7 +497,7 @@ export function drawBook(ctx, game, width, height) {
     rigProfile(ctx, rig, x + 14, y + 18, cardW - 28, 84);
     bookText(ctx, rig.name, x + cardW / 2, y + 122, 19, BOOK_NAVY, 'center', true);
     bookText(ctx, `MASS ${rig.mass} · BRAKE ${rig.brake} · COOL ${rig.cooling} · GRIP ${rig.grip}`,
-      x + cardW / 2, y + 144, 10, '#5a4a38', 'center', true);
+      x + cardW / 2, y + 144, 10, '#5a4a72', 'center', true);
   });
   // Descent cards: teal tiles, the real elevation profile in
   // cream, the corner count huge in gold.
@@ -533,7 +533,7 @@ export function drawBook(ctx, game, width, height) {
     bookText(ctx, 'CORNERS', x + 16, y + 128, 13, GOLD, 'left', true);
     bookText(ctx, d.name, x + 16, y + 150, 21, '#f5efdd', 'left', true);
     bookText(ctx, `${DROP_BY_DESCENT[d.id].toFixed(0)} M OF DROP · ${d.sections.length} SECTIONS`,
-      x + 16, y + 172, 11, '#9fd8cf', 'left', true);
+      x + 16, y + 172, 11, '#8fd8f2', 'left', true);
   });
   // The counted totals in big navy blocks.
   const totals = [
@@ -551,7 +551,7 @@ export function drawBook(ctx, game, width, height) {
     ctx.fillRect(x, y, cardW, 104);
     bookText(ctx, `${n}`, x + cardW / 2, y + 36, 40, GOLD, 'center', true);
     bookText(ctx, label, x + cardW / 2, y + 70, 15, '#f5efdd', 'center', true);
-    bookText(ctx, sub, x + cardW / 2, y + 90, 10.5, '#3ec6b8', 'center', true);
+    bookText(ctx, sub, x + cardW / 2, y + 90, 10.5, '#2fe8d8', 'center', true);
   });
   // The field: eight small cards, silhouette and name and habit.
   bookText(ctx, 'THE FIELD — 8 RIVALS, EACH WITH A PRINTED HABIT AND ITS ANSWER',
@@ -567,8 +567,8 @@ export function drawBook(ctx, game, width, height) {
     ctx.strokeRect(x, y, rW, 82);
     rigProfile(ctx, { shape: 'tourer', color: r.color }, x + 10, y + 8, rW - 20, 34);
     bookText(ctx, r.name, x + rW / 2, y + 56, 12.5, BOOK_NAVY, 'center', true);
-    bookText(ctx, r.trait, x + rW / 2, y + 72, 8.5, '#5a4a38', 'center', true);
+    bookText(ctx, r.trait, x + rW / 2, y + 72, 8.5, '#5a4a72', 'center', true);
   });
   // The footer: the counted manifest, fitted to the page width.
-  fitText(ctx, MANIFEST_LINE, width / 2, 752, 38, 20, width - 60, BOOK_NAVY, 'center');
+  fitText(ctx, MANIFEST_LINE, width / 2, 752, 38, 20, width - 60, RES_CREAM, 'center');
 }

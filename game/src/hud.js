@@ -10,28 +10,28 @@ import { elevationProfile } from './track.js';
 
 const INK = '#241a12';
 const PARCHMENT = '#f5efdd';
-const GOLD = '#e8b13c';
+const GOLD = '#f5b81e';
 // The one condensed stack every headline in the game is set in.
 const COND = "'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif";
-const RED = '#c93b2e';
-const TEAL = '#1f7a6d';
+const RED = '#d92638';
+const TEAL = '#128a7a';
 
 // The race view's plate grammar: dark navy plates, thin gold
 // trim, cream headlines, pale-gold secondary text, teal for
 // info, hot red for danger. (The document screens keep their
 // parchment; the race view speaks navy.)
-const NAVY = '#1d2735';
-const NAVY_DEEP = '#131c28';
+const NAVY = '#251448';
+const NAVY_DEEP = '#170a38';
 const CREAM = '#f7f1de';
-const PALE = '#c9b995';
-const TEAL_L = '#3ec6b8';
+const PALE = '#d9c9f0';
+const TEAL_L = '#2fe8d8';
 const RED_L = '#ff6a55';
-const DANGER = '#8e2f24';
+const DANGER = '#9e1148';
 
 function plate(ctx, x, y, w, h, fill) {
   ctx.fillStyle = fill || NAVY;
   ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = 'rgba(232,177,60,0.85)';
+  ctx.strokeStyle = 'rgba(245,184,30,0.85)';
   ctx.lineWidth = 2;
   ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
 }
@@ -234,7 +234,7 @@ export function drawFloaters(ctx, race, width, height) {
     const tw = ctx.measureText(f.text).width;
     ctx.fillStyle = 'rgba(29,39,53,0.94)';
     ctx.fillRect(width / 2 - tw / 2 - 12, y - size * 0.62, tw + 24, size * 1.24);
-    ctx.strokeStyle = 'rgba(232,177,60,0.85)';
+    ctx.strokeStyle = 'rgba(245,184,30,0.85)';
     ctx.lineWidth = 2;
     ctx.strokeRect(width / 2 - tw / 2 - 12, y - size * 0.62, tw + 24, size * 1.24);
     ctx.fillStyle = color;
@@ -290,7 +290,7 @@ const STRIP_TOP = 62;
 const STRIP_BOT = 84;
 
 function stripBand(ctx, width, y, h) {
-  ctx.fillStyle = 'rgba(17,23,33,0.88)';
+  ctx.fillStyle = 'rgba(43,9,77,0.90)';
   ctx.fillRect(0, y, width, h);
   ctx.fillStyle = GOLD;
   ctx.fillRect(0, y === 0 ? h - 2 : y, width, 2);

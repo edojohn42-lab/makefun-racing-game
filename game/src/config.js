@@ -23,9 +23,9 @@ export const DESCENTS = [
     name: 'SUMMIT DROP',
     corner: 'BRAKE OR BEACH',
     cornerLine: 'CLIFF HAIRPIN — BRAKE LATE AND YOU SWIM',
-    sky: ['#ffd9a0', '#ff9d5c', '#7ec8e3'],
-    ground: '#5d7a3a',
-    rock: '#8a6f5c',
+    sky: ['#33227d', '#c44b9e', '#ffab54'],
+    ground: '#96688a',
+    rock: '#5e4a96',
     sections: [
       { n: 8, curve: 0, slope: -2.2, note: 'SUMMIT RAMP' },
       { n: 10, curve: 2, slope: -2.8, note: 'FIRST SWEEP' },
@@ -41,9 +41,9 @@ export const DESCENTS = [
     name: 'THE COMB',
     corner: 'THE COMB',
     cornerLine: 'SWITCHBACK STAIRCASE — SIX HAIRPINS, NO MERCY',
-    sky: ['#cfe8ff', '#8fb8dd', '#5f8fce'],
-    ground: '#4f7038',
-    rock: '#7a7568',
+    sky: ['#2c3e9e', '#7a5fd0', '#ff8fb0'],
+    ground: '#5d4a8a',
+    rock: '#4a3a78',
     sections: [
       { n: 6, curve: 0, slope: -1.6, note: 'COMB GATE' },
       { n: 5, curve: 4, slope: -1.0, note: 'TOOTH ONE' },
@@ -61,9 +61,9 @@ export const DESCENTS = [
     name: "GOAT'S ELBOW",
     corner: "GOAT'S ELBOW",
     cornerLine: 'BLIND CREST, THEN A WALL OF ROCK — TRUST THE BRAKES',
-    sky: ['#ffe9b8', '#f7b267', '#e07a4f'],
-    ground: '#6b7a35',
-    rock: '#9c7a55',
+    sky: ['#4a2a8f', '#e05a9e', '#ffc46e'],
+    ground: '#7a4a6e',
+    rock: '#5e4390',
     sections: [
       { n: 10, curve: 1, slope: -2.0, note: 'PASTURE RUN' },
       { n: 8, curve: 0, slope: -3.0, note: 'THE CREST' },
@@ -78,9 +78,9 @@ export const DESCENTS = [
     name: 'LAST LIGHT',
     corner: 'LAST LIGHT BEND',
     cornerLine: 'DUSK DESCENT — THE SUN SETS ON THE SLOW',
-    sky: ['#3b2d5e', '#c65d7b', '#ff9e64'],
-    ground: '#3e4a2e',
-    rock: '#5c4a6e',
+    sky: ['#1e0f45', '#a8328c', '#ff8a4e'],
+    ground: '#2a1c44',
+    rock: '#38245e',
     sections: [
       { n: 8, curve: 0, slope: -2.4, note: 'DUSK RAMP' },
       { n: 10, curve: -3, slope: -2.2, note: 'VIOLET SWEEP' },
@@ -96,11 +96,11 @@ export const DESCENTS = [
 // heavier rigs fall faster downhill and stop slower.
 export const RIGS = [
   { id: 'longshot', name: 'LONGSHOT', shape: 'luge', mass: 4, brake: 6, cooling: 9, grip: 6, color: '#e8b13c', dark: '#7a5a12', blurb: 'LONG-NOSE LUGE · COOLS FAST, STOPS HONEST' },
-  { id: 'anvil', name: 'ANVIL', shape: 'bruiser', mass: 8, brake: 9, cooling: 5, grip: 7, color: '#c94f3d', dark: '#6e241a', blurb: 'TWIN-DISC BRUISER · STOPS ON A COIN, WEIGHS A TON' },
-  { id: 'feather', name: 'FEATHER', shape: 'dart', mass: 2, brake: 4, cooling: 7, grip: 5, color: '#4fc3c9', dark: '#1d6a6e', blurb: 'FEATHERWEIGHT DART · DANCES, BARELY BRAKES' },
-  { id: 'switchback', name: 'SWITCHBACK', shape: 'tourer', mass: 5, brake: 7, cooling: 6, grip: 8, color: '#7ec850', dark: '#33591f', blurb: 'BALANCED TOURER · NOTHING FLASHY, NOTHING WEAK' },
-  { id: 'ironmule', name: 'IRONMULE', shape: 'bruiser', mass: 10, brake: 6, cooling: 4, grip: 6, color: '#8a7f8d', dark: '#453f49', blurb: 'HEAVIEST RIG · FALLS FASTEST, STOPS LAST' },
-  { id: 'comet', name: 'COMET', shape: 'dart', mass: 3, brake: 5, cooling: 6, grip: 4, color: '#e86aa8', dark: '#7a2b52', blurb: 'AERO DART · TOP SPEED, THIN GRIP' },
+  { id: 'anvil', name: 'ANVIL', shape: 'bruiser', mass: 8, brake: 9, cooling: 5, grip: 7, color: '#e8641e', dark: '#7a2c04', blurb: 'TWIN-DISC BRUISER · STOPS ON A COIN, WEIGHS A TON' },
+  { id: 'feather', name: 'FEATHER', shape: 'dart', mass: 2, brake: 4, cooling: 7, grip: 5, color: '#2fd0dc', dark: '#0f5a72', blurb: 'FEATHERWEIGHT DART · DANCES, BARELY BRAKES' },
+  { id: 'switchback', name: 'SWITCHBACK', shape: 'tourer', mass: 5, brake: 7, cooling: 6, grip: 8, color: '#62d92e', dark: '#2a5c10', blurb: 'BALANCED TOURER · NOTHING FLASHY, NOTHING WEAK' },
+  { id: 'ironmule', name: 'IRONMULE', shape: 'bruiser', mass: 10, brake: 6, cooling: 4, grip: 6, color: '#9a86c0', dark: '#3a2c58', blurb: 'HEAVIEST RIG · FALLS FASTEST, STOPS LAST' },
+  { id: 'comet', name: 'COMET', shape: 'dart', mass: 3, brake: 5, cooling: 6, grip: 4, color: '#f04fa0', dark: '#7a1c50', blurb: 'AERO DART · TOP SPEED, THIN GRIP' },
 ];
 
 // ---- rivals: 8 named drivers. trait prints on the results
@@ -111,13 +111,13 @@ export const RIGS = [
 // counter is the player's printed answer.
 export const RIVALS = [
   { name: 'PIP QUICK', trait: 'LATE BRAKER', pace: 1.03, brakeLate: 1.25, color: '#f2c14e', next: 'RIDES HIS DISCS TO 640° BEFORE HE VENTS', counter: 'HIS BRAKES FADE PAST 500° — ATTACK LATE' },
-  { name: 'TOMMO BRAKE', trait: 'HEAT HOARDER', pace: 1.02, brakeLate: 1.0, color: '#d95f43', next: 'VENTS AT 420° — FIRST TO COOL HIS DISCS', counter: 'HOLD YOUR HEAT — PASS HIM AS HE VENTS' },
-  { name: 'VERA LINE', trait: 'PERFECT LINE', pace: 1.01, brakeLate: 1.1, color: '#5fb8d9', next: 'HOLDS THE PERFECT LINE — VENTS AT 540°', counter: 'SHOW A WHEEL — MAKE HER DEFEND' },
-  { name: 'GUS HAIRPIN', trait: 'HAIRPIN KING', pace: 1.0, brakeLate: 1.3, color: '#8fd14f', next: 'CHARGES EVERY HAIRPIN — VENTS AT 540°', counter: 'BEAT HIM ON THE STRAIGHT, NOT THE HAIRPIN' },
-  { name: 'MOLLY DUST', trait: 'DUST RIDER', pace: 0.99, brakeLate: 0.95, color: '#e08bb0', next: 'SHORT BRAKING ZONES — LIVES IN THE DUST', counter: 'GIVE HER THE DUST — TAKE THE CLEAN LINE' },
-  { name: 'IKE SUMMIT', trait: 'SUMMIT CHARGER', pace: 0.98, brakeLate: 1.05, color: '#b39ddb', next: 'A SUMMIT CHARGER — VENTS AT 540°', counter: 'LET HIM CHARGE — PASS HIM ON THE PLUNGE' },
-  { name: 'ROSA VENT', trait: 'VENT QUEEN', pace: 0.97, brakeLate: 1.0, color: '#ffb74d', next: 'VENTS AT 540° — COOL, CLEAN, REGULAR', counter: 'MAKE HER VENT FIRST — THEN GO' },
-  { name: 'NED GRAVITY', trait: 'COWARD ON HAIRPINS', pace: 0.95, brakeLate: 0.8, color: '#9e9e9e', next: 'SLOWEST PACE HERE — BRAKES AT 120 M', counter: 'LATE-BRAKE HIM AT ANY HAIRPIN' },
+  { name: 'TOMMO BRAKE', trait: 'HEAT HOARDER', pace: 1.02, brakeLate: 1.0, color: '#2f6fe0', next: 'VENTS AT 420° — FIRST TO COOL HIS DISCS', counter: 'HOLD YOUR HEAT — PASS HIM AS HE VENTS' },
+  { name: 'VERA LINE', trait: 'PERFECT LINE', pace: 1.01, brakeLate: 1.1, color: '#38c8e8', next: 'HOLDS THE PERFECT LINE — VENTS AT 540°', counter: 'SHOW A WHEEL — MAKE HER DEFEND' },
+  { name: 'GUS HAIRPIN', trait: 'HAIRPIN KING', pace: 1.0, brakeLate: 1.3, color: '#6fe03a', next: 'CHARGES EVERY HAIRPIN — VENTS AT 540°', counter: 'BEAT HIM ON THE STRAIGHT, NOT THE HAIRPIN' },
+  { name: 'MOLLY DUST', trait: 'DUST RIDER', pace: 0.99, brakeLate: 0.95, color: '#f06ab8', next: 'SHORT BRAKING ZONES — LIVES IN THE DUST', counter: 'GIVE HER THE DUST — TAKE THE CLEAN LINE' },
+  { name: 'IKE SUMMIT', trait: 'SUMMIT CHARGER', pace: 0.98, brakeLate: 1.05, color: '#a884f0', next: 'A SUMMIT CHARGER — VENTS AT 540°', counter: 'LET HIM CHARGE — PASS HIM ON THE PLUNGE' },
+  { name: 'ROSA VENT', trait: 'VENT QUEEN', pace: 0.97, brakeLate: 1.0, color: '#ffa02e', next: 'VENTS AT 540° — COOL, CLEAN, REGULAR', counter: 'MAKE HER VENT FIRST — THEN GO' },
+  { name: 'NED GRAVITY', trait: 'COWARD ON HAIRPINS', pace: 0.95, brakeLate: 0.8, color: '#8a8aa0', next: 'SLOWEST PACE HERE — BRAKES AT 120 M', counter: 'LATE-BRAKE HIM AT ANY HAIRPIN' },
 ];
 
 // ---- refits: 12 brake/mass/cooling upgrades, bought with prize money

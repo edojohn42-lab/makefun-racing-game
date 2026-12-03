@@ -37,9 +37,9 @@ function project(p, cameraZ, cameraX, cameraY, width, height, horizonY) {
 export function drawSky(ctx, width, height, descent, raceTime, shadowOn, view) {
   const horizonY = view ? view.horizon * height : height * 0.62;
   // Flat poster bands, three solid masses of colour — no gradient wash.
-  // Daylight views run the bands through the day grade (muted peach
-  // and dusty horizon, the reference's register); every other view
-  // takes the descent's sky as data.
+  // Daylight views run the bands through the day grade (the user's
+  // synthwave register: indigo deepening through hot pink to a
+  // gold horizon); every other view takes the descent's sky as data.
   const sky = view && view.day ? descent.sky.map(gradeDay) : descent.sky;
   if (view && view.day) {
     // Daylight skies run as one smooth wash through the three graded
@@ -64,7 +64,7 @@ export function drawSky(ctx, width, height, descent, raceTime, shadowOn, view) {
   // stays in frame instead of clipping off the top.
   const sunX = width * 0.78;
   const sunY = (view ? horizonY - height * 0.17 : height * 0.16) + Math.sin(raceTime * 0.05) * 4;
-  ctx.fillStyle = 'rgba(255,214,130,0.35)';
+  ctx.fillStyle = 'rgba(255,120,190,0.35)';
   ctx.beginPath();
   ctx.arc(sunX, sunY, view ? 70 : 88, 0, Math.PI * 2);
   ctx.fill();
@@ -78,13 +78,13 @@ export function drawSky(ctx, width, height, descent, raceTime, shadowOn, view) {
     // Staged views compress the wall so the race keeps the frame.
     const wallA = view ? 0.22 : 0.30;
     const wallB = view ? 0.09 : 0.12;
-    ctx.fillStyle = 'rgba(38,24,72,0.62)';
+    ctx.fillStyle = 'rgba(26,10,58,0.62)';
     ctx.fillRect(0, 0, width, height * wallA);
-    ctx.fillStyle = 'rgba(38,24,72,0.34)';
+    ctx.fillStyle = 'rgba(26,10,58,0.34)';
     ctx.fillRect(0, height * wallA, width, height * wallB);
     // The sun, half-eaten by the wall — in staged views the halo
     // shrinks and the bite offsets, so it reads as an eclipse.
-    ctx.fillStyle = 'rgba(38,24,72,0.6)';
+    ctx.fillStyle = 'rgba(26,10,58,0.6)';
     ctx.beginPath();
     ctx.arc(sunX, sunY - (view ? 14 : 26), view ? 40 : 46, 0, Math.PI * 2);
     ctx.fill();
@@ -101,8 +101,8 @@ export function drawMountains(ctx, width, height, descent, offsetX, horizonY, vi
   // its heavier profile.
   const layers = view
     ? [
-        { base: 0, amp: 92, drop: 0, shadeF: view.day ? 1.55 : 1.35, bottom: 40 },
-        { base: 26, amp: 56, drop: 14, shadeF: view.day ? 1.08 : 0.9, bottom: 56 },
+        { base: 0, amp: 92, drop: 0, shadeF: view.day ? 1.28 : 1.35, bottom: 40 },
+        { base: 26, amp: 56, drop: 14, shadeF: view.day ? 1.02 : 0.9, bottom: 56 },
         { base: 54, amp: 36, drop: 28, shadeF: view.day ? 0.85 : 0.62, bottom: 76 },
       ]
     : [
@@ -152,9 +152,10 @@ function shade(hex, factor) {
   return `rgb(${r},${g},${b})`;
 }
 
-// The daylight grade: the staged day frames are graded toward a
-// muted, warm-grey register — saturation pulled down, every hue
-// mixed a step toward warm grey — while the HUD plates keep their
+// The daylight grade (v13, the user's own colour direction): the
+// staged day frames run in a vibrant synthwave register — every
+// colour pushed AWAY from its own mid-grey, saturation up, a
+// step toward the light — while the HUD plates keep their
 // full-strength colours (hud.js, never through here). Applied
 // ONLY where a view carries the director's `day` flag.
 function gradeDay(hex) {
@@ -165,15 +166,11 @@ function gradeDay(hex) {
   const mx = Math.max(r, g, b);
   const mn = Math.min(r, g, b);
   const grey = (mx + mn) / 2;
-  // Desaturate: pull each channel toward the colour's own mid-grey.
-  r = grey + (r - grey) * 0.55;
-  g = grey + (g - grey) * 0.55;
-  b = grey + (b - grey) * 0.55;
-  // Warm shift: mix toward a warm grey (the reference's dust tone).
-  r += (171 - r) * 0.16;
-  g += (158 - g) * 0.16;
-  b += (138 - b) * 0.16;
-  const c = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  // Vibrance: push each channel away from the colour's mid-grey.
+  r = grey + (r - grey) * 1.5;
+  g = grey + (g - grey) * 1.5;
+  b = grey + (b - grey) * 1.5;
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v * 1.03))).toString(16).padStart(2, '0');
   return `#${c(r)}${c(g)}${c(b)}`;
 }
 
@@ -242,13 +239,13 @@ export function drawRoad(ctx, race, width, height, view) {
   const horizonY = view ? view.horizon * height : height * 0.52;
   const fog = race.activeEvent && race.activeEvent.id === 'fog';
   // Staged daylight frames (the director's `day` cameras) draw the same
-  // world in full sun: pale warm road, sunlit grass, cream edge lines —
-  // the bright, airy register of a morning descent. Live play and the
-  // dusk frame keep the standard palette untouched.
+  // world under the synthwave grade: lavender road, plum fields, pale
+  // edge lines. Live play and the dusk frame keep the standard
+  // palette untouched.
   const day = !!(view && view.day);
   // The day grade's source colours: the descent's ground and rock run
   // through gradeDay once per frame, and every daylight surface below
-  // shades from those — sage-olive ground, dusty rock — instead of
+  // shades from those — plum ground, violet rock — instead of
   // the raw data. Non-day views keep the raw colours untouched.
   const groundG = day ? gradeDay(track.descent.ground) : track.descent.ground;
   const rockG = day ? gradeDay(track.descent.rock) : track.descent.rock;
@@ -276,7 +273,7 @@ export function drawRoad(ctx, race, width, height, view) {
     const p2 = project({ x: x + dx * 2, y: y2, z: segZ2 }, cameraZ, cameraX, cameraY, width, height, horizonY);
     proj[DRAW_DISTANCE - 1 - n] = { x: p1.x, y: p1.y, w: p1.w, scale: p1.scale };
     const grassAlt = ((baseIndex + n) % 2 === 0);
-    // Daylight grass: graded sage, and the two alternating tones drawn
+    // Daylight grass: graded plum, and the two alternating tones drawn
     // close together (1.20 / 1.10 of the graded base) — the strip
     // alternation still ticks past, but as a murmur, not the strong
     // herringbone the raw 1.52 / 1.34 pair printed.
@@ -284,7 +281,7 @@ export function drawRoad(ctx, race, width, height, view) {
       ? (grassAlt ? shade(groundG, 1.20) : shade(groundG, 1.10))
       : (grassAlt ? track.descent.ground : shade(track.descent.ground, 0.88));
     // Ground band for this strip.
-    ctx.fillStyle = fog && n > 30 ? 'rgba(210,220,230,0.75)' : grass;
+    ctx.fillStyle = fog && n > 30 ? 'rgba(200,180,240,0.75)' : grass;
     ctx.fillRect(0, p2.y, width, Math.max(1, p1.y - p2.y + 1));
     // Cliff dressing on sharp sections: a rock shoulder outside the
     // road's exposed edge, then the drop — dark ground falling away.
@@ -302,11 +299,11 @@ export function drawRoad(ctx, race, width, height, view) {
         p2.x + side * p2.w * 3.4, p2.y, p2.x + side * p2.w * 1.5, p2.y);
     }
     // Road trapezoid. The daylight pair sits close together in the
-    // warm-grey register the reference's road samples at (#90887c /
-    // #8d806e): two greys a breath apart, so the surface reads smooth.
+    // lavender-grey register (#9a8ab0 / #8d7ca6): two tones a breath
+    // apart, so the surface reads smooth with a violet sheen.
     const roadAlt = ((baseIndex + n) % 2 === 0);
     ctx.fillStyle = day
-      ? (roadAlt ? '#a79c8a' : '#9e927d')
+      ? (roadAlt ? '#9a8ab0' : '#8d7ca6')
       : (roadAlt ? '#4a4642' : '#45413d');
     ctx.beginPath();
     ctx.moveTo(p1.x - p1.w, p1.y);
@@ -341,7 +338,7 @@ export function drawRoad(ctx, race, width, height, view) {
     // one dark arc the reference's smooth road carries. A whisper of
     // alpha: polish in the tarmac, not a painted stripe.
     if (day && !(fog && n > 30)) {
-      ctx.fillStyle = 'rgba(43,38,30,0.10)';
+      ctx.fillStyle = 'rgba(30,10,50,0.12)';
       for (const sgn of [-1, 1]) {
         quad(ctx,
           p1.x + sgn * p1.w * 0.30, p1.y, p1.x + sgn * p1.w * 0.62, p1.y,
@@ -357,7 +354,7 @@ export function drawRoad(ctx, race, width, height, view) {
     const rum = sharp || entry
       ? (roadAlt ? '#c93b2e' : '#f2ede2')
       : day
-        ? (roadAlt ? '#e9dec3' : '#ddd1b3')
+        ? (roadAlt ? '#e6d7f2' : '#d9c6ea')
         : (roadAlt ? '#d8d2c4' : '#b9b2a2');
     ctx.fillStyle = rum;
     ctx.beginPath();
@@ -387,7 +384,7 @@ export function drawRoad(ctx, race, width, height, view) {
       const wob = 0.75 + wear * 0.4;
       const dashW1 = Math.max(1, p1.w * 0.03 * wob);
       const dashW2 = Math.max(1, mw * 0.03 * wob);
-      ctx.fillStyle = day ? '#f2ecd9' : '#e8d44f';
+      ctx.fillStyle = day ? '#fdf6e0' : '#e8d44f';
       ctx.globalAlpha = 0.55 + wear * 0.45;
       ctx.beginPath();
       ctx.moveTo(p1.x - dashW1, p1.y);
@@ -436,7 +433,7 @@ export function drawRoad(ctx, race, width, height, view) {
       if (bx > -60 && bx < width + 60 && p1.y > 0 && p1.y < height + 40) {
         ctx.fillStyle = '#2c2620';
         ctx.fillRect(bx - Math.max(1.5, bw * 0.035), p1.y - postH, Math.max(3, bw * 0.07), postH);
-        ctx.fillStyle = '#1d2735';
+        ctx.fillStyle = '#251448';
         ctx.fillRect(bx - bw / 2, p1.y - postH - bh, bw, bh);
         ctx.strokeStyle = '#d9a441';
         ctx.lineWidth = 2;
@@ -469,7 +466,7 @@ export function drawRoad(ctx, race, width, height, view) {
         // in frame on whichever verge the pole stands.
         const clothW = bw * 1.55;
         const cx0 = bSide > 0 ? bx - clothW : bx;
-        ctx.fillStyle = '#1d2735';
+        ctx.fillStyle = '#251448';
         ctx.fillRect(cx0, p1.y - poleH, clothW, bh);
         ctx.strokeStyle = '#d9a441';
         ctx.lineWidth = 2;
@@ -510,7 +507,7 @@ export function drawRoad(ctx, race, width, height, view) {
         ctx.fillRect(tx + tw * 0.32 - legW, p1.y - th + bh, legW, th - bh);
         ctx.fillRect(tx - tw * 0.32, p1.y - th * 0.45, tw * 0.64, legW);
         // The platform board, printing the metres to the corner.
-        ctx.fillStyle = '#1d2735';
+        ctx.fillStyle = '#251448';
         ctx.fillRect(tx - tw / 2, p1.y - th, tw, bh);
         ctx.strokeStyle = '#d9a441';
         ctx.lineWidth = 2;
@@ -534,7 +531,7 @@ export function drawRoad(ctx, race, width, height, view) {
       const side = hash01(baseIndex + n + 9000) > 0.5 ? -1 : 1;
       const tx = p1.x + side * p1.w * (1.5 + hash01(baseIndex + n) * 0.8);
       const th = Math.max(3, p1.w * 0.35);
-      ctx.fillStyle = day ? '#6f7f4c' : '#2e5d33';
+      ctx.fillStyle = day ? '#4a3488' : '#2e2a5e';
       ctx.beginPath();
       ctx.moveTo(tx, p1.y - th);
       ctx.lineTo(tx - th * 0.5, p1.y);
@@ -633,7 +630,7 @@ export function drawRoad(ctx, race, width, height, view) {
         if (hw >= 55) {
           const bw2 = hw * 0.92;
           const bh2 = hh * 0.26;
-          ctx.fillStyle = '#1d2735';
+          ctx.fillStyle = '#251448';
           ctx.fillRect(hx - bw2 / 2, p1.y - hh * 0.64, bw2, bh2);
           ctx.strokeStyle = '#d9a441';
           ctx.lineWidth = 2;
@@ -676,7 +673,7 @@ export function drawRoad(ctx, race, width, height, view) {
         ctx.fillRect(postR - postW / 2, postTop, postW, beamH);
         ctx.fillRect(postL, postTop, postR - postL, beamT);
         const clothH = beamH * 0.42;
-        ctx.fillStyle = '#1d2735';
+        ctx.fillStyle = '#251448';
         ctx.fillRect(p2.x - p2.w * 0.98, postTop + beamT, p2.w * 1.96, clothH);
         ctx.strokeStyle = '#d9a441';
         ctx.lineWidth = 2;
@@ -782,7 +779,7 @@ export function drawRoad(ctx, race, width, height, view) {
       const ph = 58 * (1 - t * 0.35);
       ctx.fillStyle = '#5a4632';
       ctx.fillRect(px - 2, py - ph * 0.18, 4, ph * 0.18);
-      ctx.fillStyle = '#5f7346';
+      ctx.fillStyle = '#3c2a70';
       ctx.beginPath();
       ctx.moveTo(px, py - ph);
       ctx.lineTo(px - ph * 0.34, py - ph * 0.3);
@@ -818,8 +815,8 @@ export function drawRoad(ctx, race, width, height, view) {
         ctx.fill();
       }
     };
-    pine(width * 0.878, height + 4, height * 0.56, 120, '#5f7346');
-    pine(width * 0.968, height + 4, height * 0.44, 185, '#6f7f4c');
+    pine(width * 0.878, height + 4, height * 0.56, 120, '#3c2a70');
+    pine(width * 0.968, height + 4, height * 0.44, 185, '#4a3488');
   }
   proj.reverse();
   return { cameraZ, cameraX, cameraY, horizonY, proj, baseIndex };
